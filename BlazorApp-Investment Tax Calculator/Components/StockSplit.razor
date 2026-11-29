@@ -167,7 +167,7 @@
         {
             var pool = _ukSection104Pools.GetExistingOrInitialise(_ticker!);
             decimal currentHolding = pool.GetQuantityAtEndOfPreviousDay(DateOnly.FromDateTime(_date));
-            decimal rawNewQuantity = currentHolding * (_splitTo / _splitFrom);
+            decimal rawNewQuantity = currentHolding * _splitTo / _splitFrom;
             _expectedNewQuantity = rawNewQuantity;
             _fractionalRemoved = rawNewQuantity - Math.Floor(rawNewQuantity);
         }

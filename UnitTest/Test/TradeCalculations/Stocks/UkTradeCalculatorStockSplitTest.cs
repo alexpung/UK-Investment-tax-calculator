@@ -578,4 +578,113 @@ public class UkTradeCalculatorStockSplitTest
         var ex = Should.Throw<InvalidOperationException>(() => calculator.CalculateTax());
         ex.Message.ShouldContain("no fractional shares were produced");
     }
+
+    [Fact]
+    public void TestReverseSplitWithExactRatio_GivesExactQuantity()
+    {
+        Trade buy = new()
+        {
+            AssetName = "EXACT_REVERSE",
+            AcquisitionDisposal = TradeType.ACQUISITION,
+            Date = DateTime.Parse("01-Jan-22", CultureInfo.InvariantCulture),
+            Quantity = 300,
+            GrossProceed = new() { Amount = new(3000m) }
+        };
+        StockSplit split = new()
+        {
+            AssetName = "EXACT_REVERSE",
+            Date = DateTime.Parse("01-Feb-22", CultureInfo.InvariantCulture),
+            SplitTo = 1,
+            SplitFrom = 3
+        };
+        Trade sell = new()
+        {
+            AssetName = "EXACT_REVERSE",
+            AcquisitionDisposal = TradeType.DISPOSAL,
+            Date = DateTime.Parse("01-Mar-22", CultureInfo.InvariantCulture),
+            Quantity = 100,
+            GrossProceed = new() { Amount = new(5000m) }
+        };
+
+        UkSection104Pools section104Pools = new(new UKTaxYear(), new ResidencyStatusRecord());
+        TaxEventLists taxEventLists = new();
+        taxEventLists.AddData([buy, split]);
+        TradeCalculationHelper.CreateUkTradeCalculator(section104Pools, taxEventLists).CalculateTax();
+        section104Pools.GetExistingOrInitialise("EXACT_REVERSE").Quantity.ShouldBe(100m);
+
+        section104Pools = new(new UKTaxYear(), new ResidencyStatusRecord());
+        taxEventLists = new();
+        taxEventLists.AddData([buy, split, sell]);
+        List<ITradeTaxCalculation> result = TradeCalculationHelper.CreateUkTradeCalculator(section104Pools, taxEventLists).CalculateTax();
+        ITradeTaxCalculation disposal = result.Single(x => x.AcquisitionDisposal == TradeType.DISPOSAL);
+        disposal.UnmatchedQty.ShouldBe(0m);
+        disposal.Gain.Amount.ShouldBe(2000m, 0.01m);
+        section104Pools.GetExistingOrInitialise("EXACT_REVERSE").Quantity.ShouldBe(0m);
+    }
+
+    [Fact]
+    public void TestReverseSplitWithExactRatioAndCashInLieu_Throws()
+    {
+        Trade buy = new()
+        {
+            AssetName = "EXACT_REVERSE_CASH",
+            AcquisitionDisposal = TradeType.ACQUISITION,
+            Date = DateTime.Parse("01-Jan-22", CultureInfo.InvariantCulture),
+            Quantity = 3,
+            GrossProceed = new() { Amount = new(300m) }
+        };
+        StockSplit split = new()
+        {
+            AssetName = "EXACT_REVERSE_CASH",
+            Date = DateTime.Parse("01-Feb-22", CultureInfo.InvariantCulture),
+            SplitTo = 1,
+            SplitFrom = 3,
+            CashInLieu = new DescribedMoney { Amount = new(10m) },
+            ElectTaxDeferral = false
+        };
+
+        UkSection104Pools section104Pools = new(new UKTaxYear(), new ResidencyStatusRecord());
+        TaxEventLists taxEventLists = new();
+        taxEventLists.AddData([buy, split]);
+
+        var ex = Should.Throw<InvalidOperationException>(() => TradeCalculationHelper.CreateUkTradeCalculator(section104Pools, taxEventLists).CalculateTax());
+        ex.Message.ShouldContain("no fractional shares were produced");
+    }
+
+    [Fact]
+    public void TestStockSplitCashInLieuWithEmptyPool_Throws()
+    {
+        Trade buy = new()
+        {
+            AssetName = "EMPTY_POOL_CASH",
+            AcquisitionDisposal = TradeType.ACQUISITION,
+            Date = DateTime.Parse("01-Jan-22", CultureInfo.InvariantCulture),
+            Quantity = 10,
+            GrossProceed = new() { Amount = new(300m) }
+        };
+        Trade sellAll = new()
+        {
+            AssetName = "EMPTY_POOL_CASH",
+            AcquisitionDisposal = TradeType.DISPOSAL,
+            Date = DateTime.Parse("15-Jan-22", CultureInfo.InvariantCulture),
+            Quantity = 10,
+            GrossProceed = new() { Amount = new(400m) }
+        };
+        StockSplit split = new()
+        {
+            AssetName = "EMPTY_POOL_CASH",
+            Date = DateTime.Parse("01-Mar-22", CultureInfo.InvariantCulture),
+            SplitTo = 1,
+            SplitFrom = 3,
+            CashInLieu = new DescribedMoney { Amount = new(10m) },
+            ElectTaxDeferral = false
+        };
+
+        UkSection104Pools section104Pools = new(new UKTaxYear(), new ResidencyStatusRecord());
+        TaxEventLists taxEventLists = new();
+        taxEventLists.AddData([buy, sellAll, split]);
+
+        var ex = Should.Throw<InvalidOperationException>(() => TradeCalculationHelper.CreateUkTradeCalculator(section104Pools, taxEventLists).CalculateTax());
+        ex.Message.ShouldContain("no fractional shares were produced");
+    }
 }

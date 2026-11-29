@@ -63,26 +63,26 @@ public record StockSplit : CorporateAction, IChangeSection104
         decimal oldQuantity = section104.Quantity;
         WrappedMoney oldCost = section104.AcquisitionCostInBaseCurrency;
 
-        if (oldQuantity == 0) return;
+        if (oldQuantity == 0)
+        {
+            // Cash-in-lieu can only arise from shares held when the split is applied; ignoring it would drop the cash silently.
+            if (CashInLieu != null) ThrowNoFractionalShares(oldQuantity);
+            return;
+        }
 
-        decimal factor = SplitTo / (decimal)SplitFrom;
-        decimal rawNewQuantity = oldQuantity * factor;
+        // Multiply before dividing so an exact split (e.g. 3 shares at 1-for-3) has no rounding residue.
+        decimal rawNewQuantity = oldQuantity * SplitTo / SplitFrom;
 
         // Apply basic split multiplier (decimal-preserving)
         string baseExplanation = $"Stock split {SplitTo} for {SplitFrom} on {Date:d}";
-        section104.MultiplyQuantity(factor, Date, baseExplanation);
+        section104.MultiplyQuantity(SplitTo, SplitFrom, Date, baseExplanation);
 
         if (CashInLieu != null)
         {
             // Process cash-in-lieu and rounding
             decimal roundedQuantity = Math.Floor(rawNewQuantity);
             decimal fractionalRemoved = rawNewQuantity - roundedQuantity;
-            if (fractionalRemoved <= FractionalTolerance)
-            {
-                throw new InvalidOperationException(
-                    $"Cash-in-lieu provided for {AssetName} stock split {SplitTo} for {SplitFrom} on {Date:d}, " +
-                    $"but no fractional shares were produced from quantity {oldQuantity}.");
-            }
+            if (fractionalRemoved <= FractionalTolerance) ThrowNoFractionalShares(oldQuantity);
 
             // This will setup the CashDisposal property if applicable (deferral not elected or gain exists)
             WrappedMoney cashCostUsed = ProcessCashInLieu(oldCost, rawNewQuantity, fractionalRemoved, section104);
@@ -136,6 +136,13 @@ public record StockSplit : CorporateAction, IChangeSection104
                 section104.AddAssets(Date, -fractionalRemoved, -cashCostUsed, null, deferralExplanation);
             }
         }
+    }
+
+    private void ThrowNoFractionalShares(decimal oldQuantity)
+    {
+        throw new InvalidOperationException(
+            $"Cash-in-lieu provided for {AssetName} stock split {SplitTo} for {SplitFrom} on {Date:d}, " +
+            $"but no fractional shares were produced from quantity {oldQuantity}.");
     }
 
     private WrappedMoney ProcessCashInLieu(WrappedMoney oldPoolCost, decimal rawNewQuantity, decimal fractionalRemoved, UkSection104 section104)
