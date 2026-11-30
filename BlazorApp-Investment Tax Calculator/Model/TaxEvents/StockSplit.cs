@@ -1,4 +1,5 @@
-﻿using InvestmentTaxCalculator.Enumerations;
+﻿using System.Text.Json.Serialization;
+using InvestmentTaxCalculator.Enumerations;
 using InvestmentTaxCalculator.Model.Interfaces;
 using InvestmentTaxCalculator.Model.UkTaxModel;
 
@@ -36,6 +37,9 @@ public record StockSplit : CorporateAction, IChangeSection104
         : $"{AssetName} undergoes a stock split {SplitTo} for {SplitFrom} on {Date:d}";
 
     public override AssetCategoryType AppliesToAssetCategoryType { get; } = AssetCategoryType.STOCK;
+
+    [JsonIgnore]
+    public override bool TakesEffectAtStartOfDay => true;
 
     public override MatchAdjustment TradeMatching(ITradeTaxCalculation trade1, ITradeTaxCalculation trade2, MatchAdjustment matchAdjustment)
     {

@@ -21,6 +21,17 @@ public abstract record CorporateAction : TaxEvent
     public DateOnly EffectiveDate => DateOnly.FromDateTime(Date);
 
     /// <summary>
+    /// True for actions that take effect at the start of the trading session on their effective date (e.g. a split's
+    /// ex-date), so every trade dated that day is already on the new basis. Such actions are processed before trades with
+    /// the same timestamp: many brokers' exports and all manual entries carry no time, giving trades a midnight timestamp
+    /// that would otherwise tie with the action and be processed first.
+    /// Actions that can happen at any time of day (e.g. a partner transfer) leave this false and keep same-timestamp
+    /// trades ahead of them.
+    /// </summary>
+    [JsonIgnore]
+    public virtual bool TakesEffectAtStartOfDay => false;
+
+    /// <summary>
     /// Ordered list of company tickers that this corporate action affects.
     /// Earlier tickers in the list must be processed before later tickers.
     /// </summary>

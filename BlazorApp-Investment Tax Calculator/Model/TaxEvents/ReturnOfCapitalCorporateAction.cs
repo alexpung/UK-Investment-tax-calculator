@@ -1,4 +1,5 @@
-﻿using InvestmentTaxCalculator.Enumerations;
+﻿using System.Text.Json.Serialization;
+using InvestmentTaxCalculator.Enumerations;
 using InvestmentTaxCalculator.Model.Interfaces;
 using InvestmentTaxCalculator.Model.UkTaxModel;
 
@@ -12,6 +13,9 @@ public record ReturnOfCapitalCorporateAction : CorporateAction, IChangeSection10
     public override string Reason => $"{AssetName} return of capital of {Amount.BaseCurrencyAmount} on {Date:d}";
 
     public override AssetCategoryType AppliesToAssetCategoryType { get; } = AssetCategoryType.STOCK;
+
+    [JsonIgnore]
+    public override bool TakesEffectAtStartOfDay => true;
 
     // Return of capital reduces the acquisition cost (adjust Section 104 pool)
     public override void ChangeSection104(UkSection104 section104)

@@ -61,6 +61,9 @@ public class GroupedTradeContainer<T>(IEnumerable<T> tradeList, IEnumerable<Corp
             kvp => kvp.Key,
             kvp => kvp.Value
                 .OrderBy(GetProcessingDateTime)
+                // Trades are inserted before corporate actions, so without this a midnight-dated trade would be processed
+                // before an action taking effect at the start of that day.
+                .ThenBy(taxEvent => taxEvent is CorporateAction { TakesEffectAtStartOfDay: true } ? 0 : 1)
                 .ToImmutableList()
         );
     }
