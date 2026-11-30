@@ -10,13 +10,15 @@ public class Section104History : ITextFilePrintable
 {
     public ITradeTaxCalculation? TradeTaxCalculation { get; set; }
     public DateTime Date { get; set; }
-    public decimal OldQuantity { get; set; }
+    private decimal _oldQuantity;
+    private decimal _quantityChange;
+    public decimal OldQuantity { get => _oldQuantity; set => _oldQuantity = value.TrimTrailingZeros(); }
     public WrappedMoney OldValue { get; set; } = WrappedMoney.GetBaseCurrencyZero();
     public WrappedMoney OldContractValue { get; set; } = WrappedMoney.GetBaseCurrencyZero();
-    public decimal QuantityChange { get; set; }
+    public decimal QuantityChange { get => _quantityChange; set => _quantityChange = value.TrimTrailingZeros(); }
     public WrappedMoney ValueChange { get; set; } = WrappedMoney.GetBaseCurrencyZero();
     public WrappedMoney ContractValueChange { get; set; } = WrappedMoney.GetBaseCurrencyZero();
-    public decimal NewQuantity => OldQuantity + QuantityChange;
+    public decimal NewQuantity => (OldQuantity + QuantityChange).TrimTrailingZeros();
     public WrappedMoney NewValue => OldValue + ValueChange;
     public WrappedMoney NewContractValue => OldContractValue + ContractValueChange;
     public string Explanation { get; set; } = string.Empty;

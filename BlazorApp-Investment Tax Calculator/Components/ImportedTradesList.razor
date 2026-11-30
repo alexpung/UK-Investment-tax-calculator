@@ -27,7 +27,7 @@
                 <RadzenDataGridColumn TItem="ImportedTradeRow" Property="@nameof(ImportedTradeRow.AssetName)" Title="Asset" Width="140px" FilterMode="FilterMode.CheckBoxList" />
                 <RadzenDataGridColumn TItem="ImportedTradeRow" Property="@nameof(ImportedTradeRow.AssetType)" Title="Asset Type" Width="120px" FilterMode="FilterMode.CheckBoxList" />
                 <RadzenDataGridColumn TItem="ImportedTradeRow" Property="@nameof(ImportedTradeRow.AcquisitionDisposal)" Title="Type" Width="130px" FilterMode="FilterMode.CheckBoxList" />
-                <RadzenDataGridColumn TItem="ImportedTradeRow" Property="@nameof(ImportedTradeRow.Quantity)" Title="Quantity" Width="120px" TextAlign="TextAlign.Right" />
+                <RadzenDataGridColumn TItem="ImportedTradeRow" Property="@nameof(ImportedTradeRow.Quantity)" FormatString="@QuantityFormatting.GridFormatString" Title="Quantity" Width="120px" TextAlign="TextAlign.Right" />
                 <RadzenDataGridColumn TItem="ImportedTradeRow" Title="Gross Proceed" Width="160px" Sortable="false">
                     <Template Context="row">
                         <span class="text-nowrap">@row.Trade.GrossProceed.Display()</span>

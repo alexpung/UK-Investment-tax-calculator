@@ -44,8 +44,8 @@
                     <RadzenDataGridColumn TItem="TradeMatch" Title="Disposal trade ID" Sortable="false">
                         <Template Context="data">@data.MatchedSellTrade?.Id</Template>
                     </RadzenDataGridColumn>
-                    <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.MatchAcquisitionQty)" Title="Matched Acquisition Quantity" />
-                    <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.MatchDisposalQty)" Title="Matched Disposal Quantity" />
+                    <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.MatchAcquisitionQty)" FormatString="@QuantityFormatting.GridFormatString" Title="Matched Acquisition Quantity" />
+                    <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.MatchDisposalQty)" FormatString="@QuantityFormatting.GridFormatString" Title="Matched Disposal Quantity" />
                     <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.BaseCurrencyMatchDisposalProceed)" Title="Disposal Proceed" />
                     <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.BaseCurrencyMatchAllowableCost)" Title="Allowable Cost" />
                     <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.MatchGain)" Title="Gain" />

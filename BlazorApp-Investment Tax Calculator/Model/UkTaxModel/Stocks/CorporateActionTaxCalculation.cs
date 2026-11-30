@@ -75,7 +75,7 @@ public class CorporateActionTaxCalculation : ITradeTaxCalculation
             throw new ArgumentException($"Demanded quantity {demandedQty} is greater than unmatched quantity {UnmatchedQty}");
         }
 
-        UnmatchedQty -= demandedQty;
+        UnmatchedQty = (UnmatchedQty - demandedQty).TrimTrailingZeros();
         if (UnmatchedQty < 0.000000000001m)
         {
             UnmatchedQty = 0;

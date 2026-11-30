@@ -32,7 +32,7 @@
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.AssetName)" Title="Asset Name" Width="150px" FilterMode="FilterMode.CheckBoxList" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.AcquisitionOrDisposal)" Title="Acquisition/Disposal" Width="150px" FilterMode="FilterMode.CheckBoxList" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.ResidencyStatusAtTrade)" Title="Residency Status" Width="150px" FilterMode="FilterMode.CheckBoxList" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Qty)" Title="Quantity" Width="100px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Qty)" FormatString="@QuantityFormatting.GridFormatString" Title="Quantity" Width="100px" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Title="Gain (Loss)" Width="120px" Sortable="false">
                                     <Template Context="trade">
                                         @{ var cssClass = (trade.Gain?.Amount ?? 0m) >= 0 ? "text-success" : "text-danger"; }
@@ -54,12 +54,12 @@
                             <Columns>
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Date)" Title="Date" FormatString="{0:d}" Width="120px" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.AssetName)" Title="Asset Name" Width="150px" FilterMode="FilterMode.CheckBoxList" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Qty)" Title="Total Quantity Disposed" Width="150px" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.SameDayMatchQty)" Title="Same Day" Width="120px" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.BedAndBreakfastMatchQty)" Title="Bed &amp; Breakfast" Width="150px" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Section104MatchQty)" Title="Section 104" Width="120px" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.CoveredShortMatchQty)" Title="Cover Short Sale" Width="150px" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.UnmatchedQty)" Title="Unmatched Shares" Width="150px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Qty)" FormatString="@QuantityFormatting.GridFormatString" Title="Total Quantity Disposed" Width="150px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.SameDayMatchQty)" FormatString="@QuantityFormatting.GridFormatString" Title="Same Day" Width="120px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.BedAndBreakfastMatchQty)" FormatString="@QuantityFormatting.GridFormatString" Title="Bed &amp; Breakfast" Width="150px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Section104MatchQty)" FormatString="@QuantityFormatting.GridFormatString" Title="Section 104" Width="120px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.CoveredShortMatchQty)" FormatString="@QuantityFormatting.GridFormatString" Title="Cover Short Sale" Width="150px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.UnmatchedQty)" FormatString="@QuantityFormatting.GridFormatString" Title="Unmatched Shares" Width="150px" />
                             </Columns>
                         </RadzenDataGrid>
                     </div>
@@ -75,7 +75,7 @@
                             <Columns>
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Date)" Title="Date" FormatString="{0:d}" Width="120px" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.AssetName)" Title="Asset Name" Width="150px" FilterMode="FilterMode.CheckBoxList" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Qty)" Title="Quantity" Width="100px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Qty)" FormatString="@QuantityFormatting.GridFormatString" Title="Quantity" Width="100px" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.TotalProceed)" Title="Total Proceeds" Width="150px" FormatString="{0:N2}" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.TotalAllowableCost)" Title="Allowable Cost" Width="150px" FormatString="{0:N2}" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.ContractValue)" Title="Contract Value (Futures)" Width="180px" FormatString="{0:N2}" />

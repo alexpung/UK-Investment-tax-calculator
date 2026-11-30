@@ -27,9 +27,9 @@
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.AssetName)" Title="Asset Name" FilterMode="FilterMode.CheckBoxList" />
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.TradeId)" Title="Trade ID" />
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.Date)" Title="Date" FormatString="{0:d}" />
-                    <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.OldQuantity)" Title="Old Quantity" />
-                    <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.QuantityChange)" Title="Quantity Change" />
-                    <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.NewQuantity)" Title="New Quantity" />
+                    <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.OldQuantity)" FormatString="@QuantityFormatting.GridFormatString" Title="Old Quantity" />
+                    <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.QuantityChange)" FormatString="@QuantityFormatting.GridFormatString" Title="Quantity Change" />
+                    <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.NewQuantity)" FormatString="@QuantityFormatting.GridFormatString" Title="New Quantity" />
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.OldValue)" Title="Old Value" />
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.ValueChange)" Title="Value Change" />
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.NewValue)" Title="New Value" />

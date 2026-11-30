@@ -1,4 +1,5 @@
-﻿using InvestmentTaxCalculator.Model.UkTaxModel;
+﻿using InvestmentTaxCalculator.Model;
+using InvestmentTaxCalculator.Model.UkTaxModel;
 
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.DocumentObjectModel.Tables;
@@ -41,7 +42,7 @@ public class EndOfYearSection104StatusSection(UkSection104Pools ukSection104Pool
             Row row = table.AddRow();
             row.Cells[0].AddParagraph(history.Key);
             row.Cells[1].AddParagraph(history.Value.Date.ToShortDateString());
-            row.Cells[2].AddParagraph(history.Value.NewQuantity.ToString());
+            row.Cells[2].AddParagraph(history.Value.NewQuantity.ToQuantityString());
             row.Cells[3].AddParagraph(history.Value.NewValue.ToString());
             if (history.Value.NewContractValue.Amount != 0)
             {

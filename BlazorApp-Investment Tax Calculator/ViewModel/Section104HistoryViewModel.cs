@@ -10,7 +10,7 @@ public class Section104HistoryViewModel(Section104History section104History, str
     public DateTime Date { get; } = section104History.Date;
     public decimal OldQuantity { get; } = section104History.OldQuantity;
     public decimal QuantityChange { get; } = section104History.QuantityChange;
-    public decimal NewQuantity { get; } = section104History.OldQuantity + section104History.QuantityChange;
+    public decimal NewQuantity { get; } = section104History.NewQuantity;
     public WrappedMoney OldValue { get; } = section104History.OldValue;
     public WrappedMoney ValueChange { get; } = section104History.ValueChange;
     public WrappedMoney NewValue { get; } = section104History.OldValue + section104History.ValueChange;
