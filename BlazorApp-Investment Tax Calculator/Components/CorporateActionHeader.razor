@@ -23,7 +23,7 @@
         @if (!string.IsNullOrEmpty(SourceTicker))
         {
             <div class="form-text form-text-accent">
-                Section 104 holding at end of @Date.AddDays(-1).ToShortDateString(): <strong>@CurrentHolding</strong> shares
+                Section 104 holding at end of @Date.AddDays(-1).ToShortDateString(): <strong>@CurrentHolding.ToQuantityString()</strong> shares
             </div>
         }
     </div>

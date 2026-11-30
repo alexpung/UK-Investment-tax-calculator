@@ -16,7 +16,10 @@ public record UkSection104
     /// pool by any recorded ticker variation instead of relying on an exact ticker match.
     /// </summary>
     public ShareIdentity? ShareIdentity { get; init; }
-    public decimal Quantity { get; set; }
+    private decimal _quantity;
+    // Trailing zeros are trimmed on every change so an exact result such as 3.000...0 (left by cash-in-lieu after a split)
+    // is stored and shown as 3; the value itself is unchanged.
+    public decimal Quantity { get => _quantity; set => _quantity = value.TrimTrailingZeros(); }
     public WrappedMoney AcquisitionCostInBaseCurrency { get; set; }
     public WrappedMoney TotalContractValue { get; private set; } // Contract value that determine profit and loss but not actually money paid or received e.g. future cotract price
     public List<Section104History> Section104HistoryList { get; set; } = [];

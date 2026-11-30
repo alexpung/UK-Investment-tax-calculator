@@ -168,7 +168,7 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         {
             Row row = table.AddRow();
             row.Cells[0].MergeRight = 2;
-            row.Cells[0].AddParagraph($"The trade is not completely matched, {disposal.UnmatchedQty} remaining");
+            row.Cells[0].AddParagraph($"The trade is not completely matched, {disposal.UnmatchedQty.ToQuantityString()} remaining");
             Row matchedProceedRow = table.AddRow();
             matchedProceedRow.Cells[0].AddParagraph("Net Proceed of matched portion");
             matchedProceedRow.Cells[0].MergeRight = 2;
@@ -220,7 +220,7 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         {
             Row row = table.AddRow();
             row.Cells[0].MergeRight = 2;
-            row.Cells[0].AddParagraph($"The trade is not completely matched, {disposal.UnmatchedQty} remaining");
+            row.Cells[0].AddParagraph($"The trade is not completely matched, {disposal.UnmatchedQty.ToQuantityString()} remaining");
             Row matchedProceedRow = table.AddRow();
             matchedProceedRow.Cells[0].AddParagraph("Net Proceed of matched portion");
             matchedProceedRow.Cells[0].MergeRight = 2;
@@ -350,18 +350,18 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         headerRow.Cells[3].AddParagraph("Contract value");
         Row oldValueRow = table.AddRow();
         oldValueRow.Cells[0].AddParagraph("Old Value");
-        oldValueRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.OldQuantity.ToString());
+        oldValueRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.OldQuantity.ToQuantityString());
         oldValueRow.Cells[2].AddParagraph(match.Section104HistorySnapshot!.OldValue.ToString());
         oldValueRow.Cells[3].AddParagraph(match.Section104HistorySnapshot!.OldContractValue.ToString());
         Row valueChangeRow = table.AddRow();
         valueChangeRow.Cells[0].AddParagraph("Value Change");
-        valueChangeRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.QuantityChange.ToString());
+        valueChangeRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.QuantityChange.ToQuantityString());
         valueChangeRow.Cells[2].AddParagraph(match.Section104HistorySnapshot!.ValueChange.ToString());
         valueChangeRow.Cells[3].AddParagraph(match.Section104HistorySnapshot!.ContractValueChange.ToString());
         Row newValueRow = table.AddRow();
         Style.StyleSumRow(newValueRow);
         newValueRow.Cells[0].AddParagraph("New Value");
-        newValueRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.NewQuantity.ToString());
+        newValueRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.NewQuantity.ToQuantityString());
         newValueRow.Cells[2].AddParagraph(match.Section104HistorySnapshot!.NewValue.ToString());
         newValueRow.Cells[3].AddParagraph(match.Section104HistorySnapshot!.NewContractValue.ToString());
     }
@@ -383,16 +383,16 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         headerRow.Cells[2].AddParagraph("Value");
         Row oldValueRow = table.AddRow();
         oldValueRow.Cells[0].AddParagraph("Old Value");
-        oldValueRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.OldQuantity.ToString());
+        oldValueRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.OldQuantity.ToQuantityString());
         oldValueRow.Cells[2].AddParagraph(match.Section104HistorySnapshot!.OldValue.ToString());
         Row valueChangeRow = table.AddRow();
         valueChangeRow.Cells[0].AddParagraph("Value Change");
-        valueChangeRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.QuantityChange.ToString());
+        valueChangeRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.QuantityChange.ToQuantityString());
         valueChangeRow.Cells[2].AddParagraph(match.Section104HistorySnapshot!.ValueChange.ToString());
         Row newValueRow = table.AddRow();
         Style.StyleSumRow(newValueRow);
         newValueRow.Cells[0].AddParagraph("New Value");
-        newValueRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.NewQuantity.ToString());
+        newValueRow.Cells[1].AddParagraph(match.Section104HistorySnapshot!.NewQuantity.ToQuantityString());
         newValueRow.Cells[2].AddParagraph(match.Section104HistorySnapshot!.NewValue.ToString());
     }
 

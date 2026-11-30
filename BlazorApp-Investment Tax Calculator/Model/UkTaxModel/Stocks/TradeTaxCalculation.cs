@@ -88,7 +88,7 @@ public class TradeTaxCalculation : ITradeTaxCalculation
         }
         else
         {
-            UnmatchedQty -= demandedQty;
+            UnmatchedQty = (UnmatchedQty - demandedQty).TrimTrailingZeros();
             UnmatchedCostOrProceed -= TotalCostOrProceed * demandedQty / TotalQty;
         }
     }
