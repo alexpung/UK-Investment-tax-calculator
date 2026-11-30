@@ -7,6 +7,7 @@
 
 @inject UkSection104Pools _ukSection104Pools
 @inject TradeCalculationResult _tradeCalculationResult
+@inject TaxCalculationService _taxCalculationService
 @inject ITradeAndCorporateActionList _taxEventLists
 @inject ToastService _toastService
 
@@ -19,7 +20,7 @@
         }
     </div>
     <div class="card-body">
-        @if (!_tradeCalculationResult.CalculatedTrade.Any())
+        @if (!_tradeCalculationResult.CalculatedTrade.Any() && !_taxCalculationService.LastCalculationFailed)
         {
             <div class="alert alert-warning">
                 Please run a tax calculation first to populate the list of available assets.
@@ -27,6 +28,13 @@
         }
         else
         {
+            @if (_taxCalculationService.LastCalculationFailed)
+            {
+                <div class="alert alert-warning">
+                    The last calculation failed. The assets and holdings shown only include what was processed before the error,
+                    so correct or delete the event that caused it, then recalculate.
+                </div>
+            }
             <div class="row mb-3">
                 <div class="col-md-6 offset-md-6">
                     <label class="form-label">Type</label>
@@ -231,8 +239,7 @@
         if (_parentSharesRatio > 0 && !string.IsNullOrEmpty(_parentTicker))
         {
             var pool = _ukSection104Pools.GetExistingOrInitialise(_parentTicker!);
-            var history = pool.GetLastSection104History(DateOnly.FromDateTime(_date));
-            decimal currentHolding = history?.NewQuantity ?? 0;
+            decimal currentHolding = pool.GetQuantityAtEndOfPreviousDay(DateOnly.FromDateTime(_date));
 
             decimal rawQuantity = currentHolding * (_spinoffSharesRatio / _parentSharesRatio);
             _expectedSpinoffQuantity = Math.Round(rawQuantity, 4, MidpointRounding.ToZero);

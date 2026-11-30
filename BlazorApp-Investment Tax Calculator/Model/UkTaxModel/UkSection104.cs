@@ -217,15 +217,24 @@ public record UkSection104
     }
 
     /// <summary>
-    /// Used in corporate actions like stock split to multiply the quantity in the S104 pool
+    /// Get the quantity stored in the S104 pool at the end of the day before the date, ignoring every event on that date.
+    /// Shown by corporate action input forms as a reminder of the imported holding, so editing an existing action does not include the action itself.
     /// </summary>
-    /// <param name="factor"></param>
-    public void MultiplyQuantity(decimal factor, DateTime date, string explanation)
+    public decimal GetQuantityAtEndOfPreviousDay(DateOnly date)
     {
-        decimal newQuantity = factor * Quantity;
+        return Section104HistoryList.LastOrDefault(x => DateOnly.FromDateTime(x.Date) < date)?.NewQuantity ?? 0m;
+    }
+
+    /// <summary>
+    /// Used in corporate actions like stock split to scale the quantity in the S104 pool by numerator / denominator.
+    /// Multiplies before dividing so exact ratios such as 300 shares at 1-for-3 give exactly 100 rather than a rounded factor's residue.
+    /// </summary>
+    public void MultiplyQuantity(decimal numerator, decimal denominator, DateTime date, string explanation)
+    {
+        decimal newQuantity = Quantity * numerator / denominator;
         Section104HistoryList.Add(Section104History.QuantityAdjustment(date, Quantity, newQuantity, AcquisitionCostInBaseCurrency, explanation, TotalContractValue));
         Quantity = newQuantity;
-        AcquiredQuantityByResidencyRange = AcquiredQuantityByResidencyRange.ToDictionary(kvp => kvp.Key, kvp => kvp.Value * factor);
+        AcquiredQuantityByResidencyRange = AcquiredQuantityByResidencyRange.ToDictionary(kvp => kvp.Key, kvp => kvp.Value * numerator / denominator);
     }
 
     public void AdjustAcquisitionCost(WrappedMoney adjustmentAmount, DateTime date, string explanation, WrappedMoney? adjustContractValue = null)

@@ -31,6 +31,12 @@ public class TaxCalculationService(
     /// only non-resident income), so "has this been calculated" must not be inferred from the result collections.
     /// </summary>
     public bool HasCompletedCalculation { get; private set; }
+
+    /// <summary>
+    /// True when the most recent calculation threw. Results are then empty and the Section 104 pools only hold what was
+    /// processed before the failure, but corporate action forms stay usable so the event that caused it can be corrected.
+    /// </summary>
+    public bool LastCalculationFailed { get; private set; }
     public CalculationTrigger CurrentTrigger { get; private set; } = CalculationTrigger.Manual;
     public event Action? OnStateChanged;
 
@@ -58,11 +64,13 @@ public class TaxCalculationService(
             dividendCalculationResult.SetResult(await Task.Run(dividendCalculator.CalculateTax));
             years.SetYears(GetSelectableYears());
             HasCompletedCalculation = true;
+            LastCalculationFailed = false;
 
             toastService.ShowInformation("Calculation completed.");
         }
         catch (Exception ex)
         {
+            LastCalculationFailed = true;
             toastService.ShowException(ex);
         }
         finally
