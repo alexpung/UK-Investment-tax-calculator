@@ -42,6 +42,9 @@ public record TakeoverCorporateAction : CorporateAction, IChangeSection104
 
     public override AssetCategoryType AppliesToAssetCategoryType { get; } = AssetCategoryType.STOCK;
 
+    [JsonIgnore]
+    public override bool TakesEffectAtStartOfDay => true;
+
     // Internal state to transfer between old and new company S104 pools
     private decimal _transferQuantity;
     private WrappedMoney _transferCost = WrappedMoney.GetBaseCurrencyZero();

@@ -51,6 +51,9 @@ public record SpinoffCorporateAction : CorporateAction, IChangeSection104
 
     public override AssetCategoryType AppliesToAssetCategoryType { get; } = AssetCategoryType.STOCK;
 
+    [JsonIgnore]
+    public override bool TakesEffectAtStartOfDay => true;
+
     // Internal state to transfer between parent and spinoff S104 pools
     private decimal _transferQuantity;
     private WrappedMoney _transferCost = WrappedMoney.GetBaseCurrencyZero();
