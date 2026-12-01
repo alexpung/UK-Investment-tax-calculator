@@ -46,9 +46,7 @@
                                    RatioLabel="Split Ratio (Example: 2 for 1)"
                                    SourceUnitLabel="shares before"
                                    DestinationUnitLabel="shares after"
-                                   RatioDecimals="0"
-                                   RatioFormat="n0"
-                                   RatioMin="0m"
+                                   WholeNumberRatio="true"
                                    IsDestinationDisabled="true">
                 <DestinationInfo>
                     Expected New Quantity: <strong>@_expectedNewQuantity.ToString("F4")</strong>
@@ -172,7 +170,7 @@
         _expectedNewQuantity = 0;
         _fractionalRemoved = 0;
         // A valid split ratio is a whole number of at least 1. The field's Min is 0 so a typed 0 is rejected on
-        // submit rather than silently raised, so a fraction can reach here: skip the preview rather than divide by it.
+        // submit rather than silently raised: skip the preview rather than divide by it.
         if (_splitFrom >= 1 && !string.IsNullOrEmpty(_ticker))
         {
             var pool = _ukSection104Pools.GetExistingOrInitialise(_ticker!);

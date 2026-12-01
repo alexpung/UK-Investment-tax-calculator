@@ -45,7 +45,14 @@
     <div class="col-md-5">
         <div class="input-group">
             <span class="input-group-text">For every</span>
-            <RadzenNumeric TValue="decimal" Value="@SourceRatio" Min="@RatioMin" Placeholder="Qty" Format="@RatioFormat" Change="@OnSourceRatioChangedInternal" />
+            @if (WholeNumberRatio)
+            {
+                <RadzenNumeric TValue="long" Value="@ToWholeNumber(SourceRatio)" Min="0m" Placeholder="Qty" Format="n0" Change="@(value => OnSourceRatioChangedInternal(value))" />
+            }
+            else
+            {
+                <RadzenNumeric TValue="decimal" Value="@SourceRatio" Min="@RatioMin" Placeholder="Qty" Format="@RatioFormat" Change="@OnSourceRatioChangedInternal" />
+            }
             <span class="input-group-text">@SourceUnitLabel</span>
         </div>
     </div>
@@ -55,7 +62,14 @@
     <div class="col-md-5">
         <div class="input-group">
             <span class="input-group-text">Receive</span>
-            <RadzenNumeric TValue="decimal" Value="@DestinationRatio" Min="@RatioMin" Placeholder="Qty" Format="@RatioFormat" Change="@OnDestinationRatioChangedInternal" />
+            @if (WholeNumberRatio)
+            {
+                <RadzenNumeric TValue="long" Value="@ToWholeNumber(DestinationRatio)" Min="0m" Placeholder="Qty" Format="n0" Change="@(value => OnDestinationRatioChangedInternal(value))" />
+            }
+            else
+            {
+                <RadzenNumeric TValue="decimal" Value="@DestinationRatio" Min="@RatioMin" Placeholder="Qty" Format="@RatioFormat" Change="@OnDestinationRatioChangedInternal" />
+            }
             <span class="input-group-text">@DestinationUnitLabel</span>
         </div>
         @if (DestinationInfo != null)
@@ -93,7 +107,11 @@
     [Parameter] public bool AllowManualSourceAssetNameInput { get; set; }
     [Parameter] public bool AllowManualDestinationAssetNameInput { get; set; } = true;
     [Parameter] public List<AssetCategoryType> AssetCategoryFilter { get; set; } = [AssetCategoryType.STOCK, AssetCategoryType.FUND];
-    [Parameter] public int RatioDecimals { get; set; } = 4;
+    /// <summary>
+    /// When true the ratio fields only take whole numbers: the decimal separator cannot be typed, so a value such as
+    /// 0.01 cannot be entered and then shown as 0. Min stays at 0 so a typed 0 is kept and rejected by the form.
+    /// </summary>
+    [Parameter] public bool WholeNumberRatio { get; set; }
     [Parameter] public string RatioFormat { get; set; } = "n4";
     // Min stays at 0 so a typed 0 is kept and rejected by the form, instead of Radzen silently raising it to Min.
     [Parameter] public decimal RatioMin { get; set; } = 0m;
@@ -134,6 +152,9 @@
             : "The exchange ratio is too large or too small to record. Check the share numbers.";
 
     public decimal CurrentHolding { get; private set; }
+
+    private static long ToWholeNumber(decimal value) =>
+        decimal.ToInt64(Math.Clamp(decimal.Truncate(value), long.MinValue, long.MaxValue));
 
     protected override void OnParametersSet()
     {
