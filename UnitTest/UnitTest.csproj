@@ -45,6 +45,9 @@
     <None Update="..\TaxExamples\Outputs\InteractiveBrokersTradesCalculationExample.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="..\TaxExamples\Future Contract\InteractiveBrokersFutureContractComplexExample.xml" Link="Test\resource\Futures\InteractiveBrokersFutureContractComplexExample.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Test\resource\InvalidFile.xml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

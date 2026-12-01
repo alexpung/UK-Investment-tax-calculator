@@ -32,6 +32,8 @@ public record FutureContractTrade : Trade, ISplittableToLongAndShort<FutureContr
         };
     }
 
+    public FutureContractTrade CopyTrade() => this with { };
+
     public override string PrintToTextFile()
     {
         string action = AcquisitionDisposal switch
