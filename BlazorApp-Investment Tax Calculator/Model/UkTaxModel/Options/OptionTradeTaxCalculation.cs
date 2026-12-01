@@ -155,11 +155,9 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         // if you are exercising a put, you sell the underlying asset and the premium you pay when you buy the put is deducted from the disposal proceed
         if (PUTCALL == PUTCALL.PUT) attachedPremium = attachedPremium * -1;
         OptionTrade exerciseTrade = SettlementTradeList.First(trade => trade.ExerciseOrExercisedTrade?.TradeReason == tradeReason);
-        ExerciseOrAssignmentRollover rolloverEvent = new(attachedPremium, comment);
-        if (!exerciseTrade.ExerciseOrExercisedTrade!.TradeEvents.Contains(rolloverEvent))
-        {
-            exerciseTrade.ExerciseOrExercisedTrade!.TradeEvents.Add(rolloverEvent);
-        }
+        // Every call is a separate rollover, so equal amounts must not be deduplicated.
+        // Rollovers from a previous calculation run are cleared by UkOptionTradeCalculator before matching starts.
+        exerciseTrade.ExerciseOrExercisedTrade!.TradeEvents.Add(new ExerciseOrAssignmentRollover(attachedPremium, comment));
     }
 
     public override string PrintToTextFile()

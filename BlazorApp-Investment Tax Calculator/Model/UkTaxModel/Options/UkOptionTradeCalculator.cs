@@ -18,10 +18,27 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
 
     public List<ITradeTaxCalculation> CalculateTax()
     {
+        ClearPreviousRollovers();
         List<OptionTradeTaxCalculation> tradeTaxCalculations = [.. tradeTaxCalculationFactory.GroupOptionTrade(tradeList.OptionTrades)];
         GroupedTradeContainer<OptionTradeTaxCalculation> _tradeContainer = new(tradeTaxCalculations, OptionRelevantCorporateActions, shareIdentityRegistry);
         UkMatchingRules.ApplyUkTaxRuleSequence(MatchTrade, _tradeContainer, section104Pools);
         return [.. tradeTaxCalculations.Cast<ITradeTaxCalculation>()];
+    }
+
+    /// <summary>
+    /// Premium rollovers from a previous calculation run are still attached to the underlying trades.
+    /// Remove them so a recalculation starts clean and every rollover added during this run is applied,
+    /// even when two rollovers have the same amount and description (e.g. two options written for the same premium).
+    /// </summary>
+    private void ClearPreviousRollovers()
+    {
+        foreach (Trade underlyingTrade in tradeList.OptionTrades
+            .Select(trade => trade.ExerciseOrExercisedTrade)
+            .OfType<Trade>()
+            .Distinct())
+        {
+            underlyingTrade.TradeEvents.RemoveAll(tradeEvent => tradeEvent is ExerciseOrAssignmentRollover);
+        }
     }
 
     public void MatchTrade(OptionTradeTaxCalculation trade1, OptionTradeTaxCalculation trade2, TaxMatchType taxMatchType, TaxableStatus taxableStatus)
