@@ -81,6 +81,8 @@ public class OptionMixedDisposalMatchLinesTest
     [Theory]
     [InlineData(0, "17-Mar-23 09:30:00")]
     [InlineData(3, "17-Mar-23 09:30:00")]
+    [InlineData(0, "17-Mar-23 11:00:00")] // same-day purchase after the sale
+    [InlineData(3, "17-Mar-23 11:00:00")]
     public void SameDayPurchaseWithExerciseReconciles(decimal exerciseFee, string sameDayBuyTime)
     {
         Trade buyStock = new()
@@ -111,5 +113,8 @@ public class OptionMixedDisposalMatchLinesTest
         optionDisposal.MatchHistory.Sum(m => m.BaseCurrencyMatchDisposalProceed).Amount.ShouldBe(optionDisposal.TotalProceeds.Amount, 0.01m);
         optionDisposal.MatchHistory.Sum(m => m.BaseCurrencyMatchAllowableCost).Amount.ShouldBe(optionDisposal.TotalAllowableCost.Amount, 0.01m);
         optionDisposal.TotalProceeds.Amount.ShouldBe(149, 0.01m);
+        // Pro-rata treatment: exercise is spread over the same-day match and the pool, whatever time the same-day purchase was made.
+        optionDisposal.Gain.Amount.ShouldBe(-18.67m, 0.01m);
+        rolledIntoStock.Amount.ShouldBe(335.33m + exerciseFee, 0.01m);
     }
 }

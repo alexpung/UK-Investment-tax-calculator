@@ -44,6 +44,12 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
     public void MatchTrade(OptionTradeTaxCalculation trade1, OptionTradeTaxCalculation trade2, TaxMatchType taxMatchType, TaxableStatus taxableStatus)
     {
         TradePairSorter<OptionTradeTaxCalculation> tradePairSorter = new(trade1, trade2);
+        // Same-day trades are grouped and a group takes the time of its first trade, so on expiry day a purchase made after the sale
+        // can look like the later trade. The trade holding the exercise, assignment or expiry is the closing trade, so treat it as the later one.
+        if (taxMatchType == TaxMatchType.SAME_DAY && HasSettlement(tradePairSorter.EarlierTrade) && !HasSettlement(tradePairSorter.LatterTrade))
+        {
+            tradePairSorter = tradePairSorter with { EarlierTrade = tradePairSorter.LatterTrade, LatterTrade = tradePairSorter.EarlierTrade };
+        }
         if (trade1.CalculationCompleted || trade2.CalculationCompleted) return;
         if (trade1.UnmatchedQty == 0 || trade2.UnmatchedQty == 0) return;
 
@@ -67,6 +73,8 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         if (assignmentQty > 0) MatchAssignedOption(tradePairSorter, taxMatchType, assignmentQty, taxableStatus);
         if (tradePairSorter.DisposalMatchQuantity > 0) MatchNormalTrade(tradePairSorter, taxMatchType, taxableStatus);
     }
+
+    private static bool HasSettlement(OptionTradeTaxCalculation trade) => trade.ExpiredQty > 0 || trade.AssignedQty > 0 || trade.OwnerExercisedQty > 0;
 
     private void MatchNormalTrade(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, TaxMatchType taxMatchType, TaxableStatus taxableStatus)
     {
