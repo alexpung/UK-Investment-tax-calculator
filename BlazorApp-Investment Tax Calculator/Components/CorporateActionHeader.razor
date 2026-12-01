@@ -95,7 +95,7 @@
     [Parameter] public List<AssetCategoryType> AssetCategoryFilter { get; set; } = [AssetCategoryType.STOCK, AssetCategoryType.FUND];
     [Parameter] public int RatioDecimals { get; set; } = 4;
     [Parameter] public string RatioFormat { get; set; } = "n4";
-    [Parameter] public decimal RatioMin { get; set; } = 0.0001m;
+    [Parameter] public decimal RatioMin { get; set; } = 0m;
     [Parameter] public EventCallback OnInputsChanged { get; set; }
 
     public decimal CurrentHolding { get; private set; }

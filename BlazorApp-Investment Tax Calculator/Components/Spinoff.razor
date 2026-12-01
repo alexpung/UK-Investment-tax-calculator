@@ -79,7 +79,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">FX Rate (to GBP)</label>
-                            <RadzenNumeric TValue="decimal" @bind-Value="@_parentMvFx" Format="n4" Min="0.000001m" Change="@OnCostInputChanged" class="w-100" />
+                            <RadzenNumeric TValue="decimal" @bind-Value="@_parentMvFx" Format="n4" Min="0" Change="@OnCostInputChanged" class="w-100" />
                         </div>
                     </div>
 
@@ -94,7 +94,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">FX Rate (to GBP)</label>
-                            <RadzenNumeric TValue="decimal" @bind-Value="@_spinoffMvFx" Format="n4" Min="0.000001m" Change="@OnCostInputChanged" class="w-100" />
+                            <RadzenNumeric TValue="decimal" @bind-Value="@_spinoffMvFx" Format="n4" Min="0" Change="@OnCostInputChanged" class="w-100" />
                         </div>
                     </div>
 
