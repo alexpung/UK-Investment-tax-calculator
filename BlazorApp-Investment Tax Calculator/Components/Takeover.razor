@@ -87,7 +87,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">FX Rate (to GBP)</label>
-                                <RadzenNumeric TValue="decimal" @bind-Value="@_newShareMvFx" Format="n4" Min="0.000001m" class="w-100" />
+                                <RadzenNumeric TValue="decimal" @bind-Value="@_newShareMvFx" Format="n4" Min="0" class="w-100" />
                             </div>
                         </div>
                     </ChildContent>
@@ -197,11 +197,18 @@
     private void CalculateStats()
     {
         _expectedNewQuantity = 0;
-        if (_oldSharesRatio > 0 && !string.IsNullOrEmpty(_oldTicker))
+        if (CorporateActionHeader.TryGetRatio(_oldSharesRatio, _newSharesRatio, out decimal ratio) && !string.IsNullOrEmpty(_oldTicker))
         {
             var pool = _ukSection104Pools.GetExistingOrInitialise(_oldTicker!);
             decimal currentHolding = pool.GetQuantityAtEndOfPreviousDay(DateOnly.FromDateTime(_date));
-            _expectedNewQuantity = currentHolding * (_newSharesRatio / _oldSharesRatio);
+            try
+            {
+                _expectedNewQuantity = currentHolding * ratio;
+            }
+            catch (OverflowException)
+            {
+                _expectedNewQuantity = 0;
+            }
         }
     }
 
@@ -222,13 +229,11 @@
              _toastService.ShowError("Old and New tickers cannot be the same.");
              return;
         }
-        if (_oldSharesRatio <= 0 || _newSharesRatio <= 0)
+        if (!CorporateActionHeader.TryGetRatio(_oldSharesRatio, _newSharesRatio, out decimal ratio))
         {
-            _toastService.ShowError("Ratio values must be greater than zero.");
+            _toastService.ShowError(CorporateActionHeader.GetRatioError(_oldSharesRatio, _newSharesRatio));
             return;
         }
-
-        decimal ratio = _newSharesRatio / _oldSharesRatio;
 
         DescribedMoney? cashComponent = null;
         DescribedMoney? newShareMv = null;

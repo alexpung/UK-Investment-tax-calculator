@@ -59,7 +59,7 @@
             <div class="row mb-3">
                 <div class="col-md-6">
                     <label class="form-label">Quantity</label>
-                    <RadzenNumeric TValue="decimal" @bind-Value="@_quantity" Min="0.00000001m" Format="n8" class="w-100" />
+                    <RadzenNumeric TValue="decimal" @bind-Value="@_quantity" Min="0" Format="n8" class="w-100" />
                 </div>
             </div>
 
@@ -76,7 +76,7 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">FX Rate (to GBP)</label>
-                        <RadzenNumeric TValue="decimal" @bind-Value="@_transferredCostFx" Min="0.00000001m" Format="n8" class="w-100" />
+                        <RadzenNumeric TValue="decimal" @bind-Value="@_transferredCostFx" Min="0" Format="n8" class="w-100" />
                     </div>
                 </div>
             }

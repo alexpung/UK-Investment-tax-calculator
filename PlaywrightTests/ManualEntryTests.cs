@@ -117,7 +117,63 @@ public class ManualEntryTests : PlaywrightTestBase
         await VerifyGridContainsText("SAVINGS-TEST");
     }
 
+    // Radzen numerics snap anything below Min up to Min when the field loses focus. These fields used to have a
+    // tiny positive Min, so typing 0 or a negative number silently became 0.00000001 and the entry was saved.
+    // With Min 0 the value stays at 0 and the form's own "must be greater than 0" check rejects it.
+    [TestCase("0")]
+    [TestCase("-5")]
+    public async Task StockTradeRejectsNonPositiveQuantity(string quantity)
+    {
+        await NavigateAndWaitForBlazorAsync(PagePath);
+        await WaitForTextAsync("Add Stock Trade");
+        int preCount = await GetCurrentGridRowCount();
+
+        await FillComboBox("Enter ticker or asset name", "ZEROQTY");
+        await TypeNumericByLabel("Quantity", quantity);
+        await FillMoneyAmountByTitle("Gross Proceed", "1000");
+
+        await ClickButtonByText("Add Stock Trade");
+        await VerifySuccessToast("Quantity must be greater than 0.");
+        await VerifyGridRowCount(preCount);
+    }
+
+    [TestCase("Quantity (contracts)", "Quantity must be greater than 0.")]
+    [TestCase("Multiplier", "Multiplier must be greater than 0.")]
+    [TestCase("Strike Price", "Strike price must be greater than 0.")]
+    public async Task OptionTradeRejectsZeroValue(string fieldLabel, string expectedError)
+    {
+        await NavigateAndWaitForBlazorAsync(PagePath);
+        await SelectEntryType("Option Trade");
+        await WaitForTextAsync("Add Option Trade");
+        int preCount = await GetCurrentGridRowCount();
+
+        await FillFirstComboBox("AAPL C 200 ZERO");
+        await FillTextByLabel("Underlying Asset", "AAPL");
+        await FillMoneyAmountByTitle("Premium", "500");
+        await TypeNumericByLabel(fieldLabel, "0");
+
+        await ClickButtonByText("Add Option Trade");
+        await VerifySuccessToast(expectedError);
+        await VerifyGridRowCount(preCount);
+    }
+
     // ───────────────────── Helper methods ─────────────────────
+
+    /// <summary>
+    /// Types into a Radzen Numeric key by key, as a user would, so Radzen's keypress filter and blur clamping
+    /// both run (FillAsync sets the value directly and skips the keypress filter).
+    /// </summary>
+    private async Task TypeNumericByLabel(string labelText, string value)
+    {
+        var label = Page.Locator($".manual-entry-form label.form-label:text-is('{labelText}')").First;
+        var input = label.Locator("xpath=..").Locator("input").First;
+
+        await input.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
+        await input.ClickAsync(new LocatorClickOptions { ClickCount = 3 });
+        await input.PressAsync("Backspace");
+        await input.PressSequentiallyAsync(value);
+        await input.PressAsync("Tab");
+    }
 
     /// <summary>
     /// Selects an entry type from the page-level Radzen DropDown.

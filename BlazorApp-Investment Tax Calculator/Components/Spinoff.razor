@@ -79,7 +79,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">FX Rate (to GBP)</label>
-                            <RadzenNumeric TValue="decimal" @bind-Value="@_parentMvFx" Format="n4" Min="0.000001m" Change="@OnCostInputChanged" class="w-100" />
+                            <RadzenNumeric TValue="decimal" @bind-Value="@_parentMvFx" Format="n4" Min="0" Change="@OnCostInputChanged" class="w-100" />
                         </div>
                     </div>
 
@@ -94,7 +94,7 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label">FX Rate (to GBP)</label>
-                            <RadzenNumeric TValue="decimal" @bind-Value="@_spinoffMvFx" Format="n4" Min="0.000001m" Change="@OnCostInputChanged" class="w-100" />
+                            <RadzenNumeric TValue="decimal" @bind-Value="@_spinoffMvFx" Format="n4" Min="0" Change="@OnCostInputChanged" class="w-100" />
                         </div>
                     </div>
 
@@ -236,13 +236,20 @@
     private void CalculateStats()
     {
         _expectedSpinoffQuantity = 0;
-        if (_parentSharesRatio > 0 && !string.IsNullOrEmpty(_parentTicker))
+        if (CorporateActionHeader.TryGetRatio(_parentSharesRatio, _spinoffSharesRatio, out decimal ratio) && !string.IsNullOrEmpty(_parentTicker))
         {
             var pool = _ukSection104Pools.GetExistingOrInitialise(_parentTicker!);
             decimal currentHolding = pool.GetQuantityAtEndOfPreviousDay(DateOnly.FromDateTime(_date));
 
-            decimal rawQuantity = currentHolding * (_spinoffSharesRatio / _parentSharesRatio);
-            _expectedSpinoffQuantity = Math.Round(rawQuantity, 4, MidpointRounding.ToZero);
+            try
+            {
+                decimal rawQuantity = currentHolding * ratio;
+                _expectedSpinoffQuantity = Math.Round(rawQuantity, 4, MidpointRounding.ToZero);
+            }
+            catch (OverflowException)
+            {
+                _expectedSpinoffQuantity = 0;
+            }
         }
     }
 
@@ -277,9 +284,9 @@
              _toastService.ShowError("Parent and Spinoff tickers cannot be the same.");
              return;
         }
-        if (_parentSharesRatio <= 0 || _spinoffSharesRatio <= 0)
+        if (!CorporateActionHeader.TryGetRatio(_parentSharesRatio, _spinoffSharesRatio, out decimal ratio))
         {
-            _toastService.ShowError("Ratio values must be greater than zero.");
+            _toastService.ShowError(CorporateActionHeader.GetRatioError(_parentSharesRatio, _spinoffSharesRatio));
             return;
         }
         if (_parentMv <= 0 || _spinoffMv <= 0)
@@ -292,8 +299,6 @@
             _toastService.ShowError("FX rates must be greater than zero.");
             return;
         }
-
-        decimal ratio = _spinoffSharesRatio / _parentSharesRatio;
 
         DescribedMoney? cashInLieu = null;
 

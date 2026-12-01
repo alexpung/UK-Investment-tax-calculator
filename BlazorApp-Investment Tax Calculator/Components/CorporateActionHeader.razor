@@ -95,8 +95,43 @@
     [Parameter] public List<AssetCategoryType> AssetCategoryFilter { get; set; } = [AssetCategoryType.STOCK, AssetCategoryType.FUND];
     [Parameter] public int RatioDecimals { get; set; } = 4;
     [Parameter] public string RatioFormat { get; set; } = "n4";
-    [Parameter] public decimal RatioMin { get; set; } = 0.0001m;
+    // Min stays at 0 so a typed 0 is kept and rejected by the form, instead of Radzen silently raising it to Min.
+    [Parameter] public decimal RatioMin { get; set; } = 0m;
     [Parameter] public EventCallback OnInputsChanged { get; set; }
+
+    /// <summary>
+    /// The smallest ratio value a takeover or spinoff accepts. The ratio fields show 4 decimal places, so a smaller
+    /// value would display as 0.0000 while still being used in the calculation.
+    /// </summary>
+    public const decimal MinimumRatio = 0.0001m;
+
+    /// <summary>
+    /// Computes destination / source for a takeover or spinoff exchange ratio. Returns false when either value is
+    /// below <see cref="MinimumRatio"/>, when the division overflows, or when the result rounds to zero (which would
+    /// clear the old holding without transferring any shares or cost).
+    /// </summary>
+    public static bool TryGetRatio(decimal source, decimal destination, out decimal ratio)
+    {
+        ratio = 0m;
+        if (source < MinimumRatio || destination < MinimumRatio) return false;
+        try
+        {
+            ratio = destination / source;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+        return ratio > 0m;
+    }
+
+    /// <summary>
+    /// Shows the error for a ratio that <see cref="TryGetRatio"/> rejects.
+    /// </summary>
+    public static string GetRatioError(decimal source, decimal destination) =>
+        source < MinimumRatio || destination < MinimumRatio
+            ? $"Ratio values must be at least {MinimumRatio}."
+            : "The exchange ratio is too large or too small to record. Check the share numbers.";
 
     public decimal CurrentHolding { get; private set; }
 
