@@ -136,6 +136,7 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
             WrappedMoney exerciseCost = tradePairSorter.LatterTrade.GetSettlementTransactionCost(exercisedQty);
             // If there is multiple exercise trades it doesn't matter which trade to roll up, as all trades are the same ticker and same day are treated as a single trade.
             tradePairSorter.LatterTrade.AttachTradeToUnderlying(premiumCost + exerciseCost, $"Option premium adjustment due to exercising option", TradeReason.OwnerExerciseOption);
+            tradePairSorter.LatterTrade.ExcludeExerciseCostFromProceeds(exercisedQty);
             tradeMatch = CreateTradeMatch(tradePairSorter, exercisedQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(), $"{exercisedQty} option exercised.", taxMatchType, taxableStatus);
         }
         else throw new InvalidDataException($"Unexpected settlement method {tradePairSorter.LatterTrade.SettlementMethod}");

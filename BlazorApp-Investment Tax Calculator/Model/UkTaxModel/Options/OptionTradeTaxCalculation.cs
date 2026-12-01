@@ -91,6 +91,16 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         _refundedDisposalProceed += GetProportionedCostOrProceed(qty);
     }
 
+    /// <summary>
+    /// The cost of exercising a long option is rolled into the underlying trade together with the premium,
+    /// so take it out of this disposal's proceeds to avoid deducting it twice.
+    /// </summary>
+    /// <param name="qty">Quantity of options exercised</param>
+    public void ExcludeExerciseCostFromProceeds(decimal qty)
+    {
+        _refundedDisposalProceed -= GetSettlementTransactionCost(qty);
+    }
+
     public OptionTradeTaxCalculation(IEnumerable<OptionTrade> trades) : base(trades)
     {
         if (!trades.Any())
@@ -107,8 +117,9 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
     protected override TradeMatch BuildSection104DisposalMatch(Section104History history, decimal matchQty, TaxableStatus taxableStatus)
     {
         string additionalInformation = string.Empty;
-        decimal matchDisposalProceedQty = matchQty; // allow owner exercise to reduce disposalProceed as exercised options are rolled to the underlying trade
         WrappedMoney allowableCost = history.ValueChange * -1;
+        // Proceeds of the matched share of this disposal (sales, expiries and cash settlements).
+        WrappedMoney disposalProceed = GetProportionedCostOrProceed(matchQty);
 
         if (ExpiredQty > 0)
         {
@@ -120,10 +131,13 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
             WrappedMoney exerciseAllowableCost = allowableCost * (matchExerciseQty / matchQty);
             allowableCost -= exerciseAllowableCost;
             additionalInformation += $"{matchExerciseQty:F2} option exercised. Premium carries over to the underlying trade.";
-            matchDisposalProceedQty -= matchExerciseQty;
+            // Exercised options are rolled into the underlying trade and have no proceeds of their own, so take the exercise trades
+            // out of the proceeds rather than spreading the sale proceeds over the exercised contracts as well.
+            WrappedMoney exerciseTradeProceeds = TradeList.Where(trade => trade.TradeReason == TradeReason.OwnerExerciseOption).Select(trade => trade.NetProceed).Sum();
+            disposalProceed = (TotalCostOrProceed - exerciseTradeProceeds) * (matchQty / TotalQty);
             AttachTradeToUnderlying(exerciseAllowableCost + GetSettlementTransactionCost(matchExerciseQty),
                 $"Option premium adjustment due to exercising option", TradeReason.OwnerExerciseOption);
-            _refundedDisposalProceed -= GetSettlementTransactionCost(matchExerciseQty);
+            ExcludeExerciseCostFromProceeds(matchExerciseQty);
         }
         if (OwnerExercisedQty > 0 && SettlementMethod is SettlementMethods.CASH) additionalInformation += $"{OwnerExercisedQty:F2} option cash settled.";
 
@@ -136,7 +150,7 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
             MatchAcquisitionQty = matchQty,
             MatchDisposalQty = matchQty,
             BaseCurrencyMatchAllowableCost = allowableCost,
-            BaseCurrencyMatchDisposalProceed = GetProportionedCostOrProceed(matchDisposalProceedQty),
+            BaseCurrencyMatchDisposalProceed = disposalProceed,
             Section104HistorySnapshot = history,
             AdditionalInformation = additionalInformation,
             IsTaxable = taxableStatus
