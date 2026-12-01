@@ -277,7 +277,7 @@
                 AssetName = futureTrade.AssetName,
                 GrossProceedLocal = futureTrade.ContractValue.Amount,
                 NetSterling = futureTrade.ContractValue.BaseCurrencyAmount,
-                Detail = $"{futureTrade.PositionType.GetDescription()} - {futureTrade.AcquisitionDisposal.GetDescription()} {FormatQuantity(futureTrade.Quantity)}"
+                Detail = $"{futureTrade.AcquisitionDisposal.GetDescription()} {FormatQuantity(futureTrade.Quantity)}"
             },
             FxTrade fxTrade => new AddedManualEntryRow
             {

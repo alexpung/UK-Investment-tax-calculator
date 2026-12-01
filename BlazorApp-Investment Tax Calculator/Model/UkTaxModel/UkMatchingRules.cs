@@ -133,8 +133,8 @@ public static class UkMatchingRules
 
     /// <summary>
     /// reclassify shorting trades to an acquisition of short position for asset class that are considered so by HMRC 
-    /// Returns tagged copies: the input trades are not changed, so the same trades give the same result when calculated again
-    /// and keep the asset name and position type they were imported or entered with.
+    /// The position is recorded in PositionType only, the asset name is not changed.
+    /// Returns tagged copies: the input trades are not changed, so the same trades give the same result when calculated again.
     /// </summary>
     /// <exception cref="NotImplementedException"></exception>
     public static List<T> TagTradesWithOpenClose<T>(IEnumerable<T> trades) where T : Trade, ISplittableToLongAndShort<T>
@@ -144,7 +144,6 @@ public static class UkMatchingRules
         foreach (var trade in trades.OrderBy(trade => trade.Date).Select(trade => trade.CopyTrade()))
         {
             // run through trades chronologically and catagorise trades to one of the 4 catagories.
-            string shortPrefix = "Short ";
             switch (currentPosition, trade.RawQuantity)
             {
                 case ( >= 0, >= 0): // increase long position
@@ -157,14 +156,10 @@ public static class UkMatchingRules
                     break;
                 case ( <= 0, <= 0): // increase short position
                     trade.PositionType = PositionType.OPENSHORT;
-                    if (!trade.AssetName.StartsWith(shortPrefix))
-                        trade.AssetName = shortPrefix + trade.AssetName;
                     resultList.Add(trade);
                     break;
                 case var (position, rawQuantity) when position <= 0 && rawQuantity <= Math.Abs(position): // closing only part or all of a short position.
                     trade.PositionType = PositionType.CLOSESHORT;
-                    if (!trade.AssetName.StartsWith(shortPrefix))
-                        trade.AssetName = shortPrefix + trade.AssetName;
                     resultList.Add(trade);
                     break;
                 case var (position, rawQuantity) when position > 0 && rawQuantity < 0 && Math.Abs(rawQuantity) > position:
@@ -173,8 +168,6 @@ public static class UkMatchingRules
                     closingTrade.PositionType = PositionType.CLOSELONG;
                     T reopeningTrade = trade.SplitTrade(Math.Abs(rawQuantity) - Math.Abs(currentPosition));
                     reopeningTrade.PositionType = PositionType.OPENSHORT;
-                    if (!reopeningTrade.AssetName.StartsWith(shortPrefix))
-                        reopeningTrade.AssetName = shortPrefix + trade.AssetName;
                     resultList.Add(reopeningTrade);
                     resultList.Add(closingTrade);
                     break;
@@ -182,8 +175,6 @@ public static class UkMatchingRules
                     // closing a short position and reopen as a long
                     closingTrade = trade.SplitTrade(Math.Abs(currentPosition));
                     closingTrade.PositionType = PositionType.CLOSESHORT;
-                    if (!closingTrade.AssetName.StartsWith(shortPrefix))
-                        closingTrade.AssetName = shortPrefix + trade.AssetName;
                     reopeningTrade = trade.SplitTrade(Math.Abs(rawQuantity) - Math.Abs(currentPosition));
                     reopeningTrade.PositionType = PositionType.OPENLONG;
                     resultList.Add(reopeningTrade);

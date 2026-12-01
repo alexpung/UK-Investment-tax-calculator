@@ -95,7 +95,7 @@
     private string _description = string.Empty;
 
     private List<CurrencyViewModel> _currencies = [];
-    private readonly List<DirectionOption> _directionOptions = [new("Long", "Long"), new("Short", "Short")];
+    private readonly List<DirectionOption> _directionOptions = [new("Long", "Buy (long)"), new("Short", "Sell (short)")];
     private static readonly List<AssetCategoryType> _assetCategoryFilter = [AssetCategoryType.FUTURE];
     private int? _loadedEditingTaxEventId;
     private bool IsEditing => EditingTaxEventId.HasValue;
@@ -154,7 +154,6 @@
             Date = _date,
             Quantity = _quantity,
             AcquisitionDisposal = isLong ? TradeType.ACQUISITION : TradeType.DISPOSAL,
-            PositionType = isLong ? PositionType.OPENLONG : PositionType.OPENSHORT,
             AssetType = AssetCategoryType.FUTURE,
             GrossProceed = new DescribedMoney(0m, "GBP", 1m, "Future gross proceed is set to 0"),
             ContractValue = new DescribedMoney(_contractValueAmount, _contractValueCurrency, _contractValueFxRate, "Contract value"),
@@ -185,7 +184,8 @@
 
         _date = trade.Date;
         _assetName = trade.AssetName;
-        _direction = trade.PositionType == PositionType.OPENSHORT ? "Short" : "Long";
+        // Long is a buy and short a sell; whether it opens or closes a position is worked out when calculating.
+        _direction = trade.AcquisitionDisposal == TradeType.DISPOSAL ? "Short" : "Long";
         _quantity = trade.Quantity;
         _contractValueAmount = trade.ContractValue.Amount.Amount;
         _contractValueCurrency = trade.ContractValue.Amount.Currency;

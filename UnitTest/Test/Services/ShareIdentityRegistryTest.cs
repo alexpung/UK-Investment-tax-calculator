@@ -389,22 +389,22 @@ public class ShareIdentityRegistryTest
     [Fact]
     public void TestFutureLongAndShortLegsStaySeparateAcrossRepeatedRegistration()
     {
-        // Short positions carry a "Short " prefix (calculation gives it to copies of the trades, but a trade can still
-        // hold such a name, e.g. from an older exported session), and the app re-registers every event at the start of
-        // each calculation. If futures were registered, the prefixed and unprefixed names would be merged on the
-        // second pass through their shared ISIN and the long legs would be renamed to the short one.
+        // The app re-registers every event at the start of each calculation. Futures are not registered, so a short
+        // position keeps its contract name and is told apart from the long position only by its position type.
         FutureContractTrade longLeg = CreateFutureTrade("NIY", "JP12343", "01-Mar-23 10:00:00");
         FutureContractTrade shortLeg = CreateFutureTrade("NIY", "JP12343", "03-Mar-23 10:00:00");
         ShareIdentityRegistry registry = new();
         registry.RegisterEvents([longLeg, shortLeg]);
 
-        shortLeg.AssetName = "Short " + shortLeg.AssetName; // the name TagTradesWithOpenClose gives a short position
+        shortLeg.PositionType = PositionType.OPENSHORT; // what TagTradesWithOpenClose records for a short position
         registry.RegisterEvents([longLeg, shortLeg]);
 
         longLeg.ShareIdentity.ShouldBeNull();
         shortLeg.ShareIdentity.ShouldBeNull();
         longLeg.CanonicalAssetName.ShouldBe("NIY");
-        shortLeg.CanonicalAssetName.ShouldBe("Short NIY");
+        shortLeg.CanonicalAssetName.ShouldBe("NIY");
+        longLeg.PositionAssetName.ShouldBe("NIY");
+        shortLeg.PositionAssetName.ShouldBe("Short NIY");
         registry.Identities.ShouldBeEmpty();
     }
 

@@ -6,6 +6,13 @@ using InvestmentTaxCalculator.Model.UkTaxModel;
 using InvestmentTaxCalculator.Model.UkTaxModel.Futures;
 using InvestmentTaxCalculator.Model.UkTaxModel.Stocks;
 using InvestmentTaxCalculator.Parser.InteractiveBrokersXml;
+using InvestmentTaxCalculator.Parser.Json;
+using InvestmentTaxCalculator.Services;
+using InvestmentTaxCalculator.Services.PdfExport.Sections;
+
+using MigraDoc.DocumentObjectModel;
+using MigraDoc.DocumentObjectModel.Tables;
+
 
 using UnitTest.Helper;
 
@@ -249,4 +256,97 @@ public class IBXmlComplexFutureScenarioTest
 
         taxEventLists.FutureContractTrades.Count.ShouldBe(22);
     }
+
+    [Fact]
+    public void ShortPositionIsRecordedSeparatelyFromTheContractName()
+    {
+        List<FutureContractTrade> trades = ParseFutures();
+        List<FutureTradeTaxCalculation> results = Calculate(trades, out _);
+
+        // The imported trades are left as they were.
+        trades.ShouldAllBe(trade => !trade.AssetName.StartsWith(FutureContractTrade.ShortPositionPrefix));
+        trades.ShouldAllBe(trade => !trade.IsShortPosition);
+
+        // The calculation records the short position on its own trades and shows it with the prefix.
+        FutureTradeTaxCalculation closeShort = Find(results, "Short ESZ4", PositionType.CLOSESHORT, "2024-03-05");
+        closeShort.IsShortPosition.ShouldBeTrue();
+        closeShort.ContractName.ShouldBe("ESZ4");
+        FutureContractTrade tradeInCalculation = (FutureContractTrade)closeShort.TradeList.Single();
+        tradeInCalculation.AssetName.ShouldBe("ESZ4");
+        tradeInCalculation.IsShortPosition.ShouldBeTrue();
+        tradeInCalculation.PositionAssetName.ShouldBe("Short ESZ4");
+        closeShort.PrintToTextFile().ShouldContain("Close short position 2 units of Short ESZ4");
+        closeShort.PrintToTextFile().ShouldContain("Bought 2 unit(s) of Short ESZ4");
+
+        FutureTradeTaxCalculation closeLong = Find(results, "ESZ4", PositionType.CLOSELONG, "2024-01-15");
+        closeLong.IsShortPosition.ShouldBeFalse();
+        closeLong.ContractName.ShouldBe("ESZ4");
+    }
+
+    [Fact]
+    public void LongAndShortTradesOfOneContractCannotBeGroupedTogether()
+    {
+        List<FutureContractTrade> trades = ParseFutures();
+        FutureContractTrade longTrade = trades.First(trade => trade.AssetName == "ESZ4") with { PositionType = PositionType.OPENLONG };
+        FutureContractTrade shortTrade = longTrade with { PositionType = PositionType.CLOSESHORT };
+
+        Should.Throw<ArgumentException>(() => new FutureTradeTaxCalculation([longTrade, shortTrade]));
+    }
+
+    [Fact]
+    public void DuplicateDetectionDoesNotDependOnPositionType()
+    {
+        // A sell entered by hand and the same sell imported from a file are the same trade, whatever position it was tagged with.
+        FutureContractTrade imported = ParseFutures().First(trade => trade.AssetName == "NKZ4");
+        FutureContractTrade tagged = imported with { PositionType = PositionType.OPENSHORT };
+
+        tagged.GetDuplicateSignature().ShouldBe(imported.GetDuplicateSignature());
+    }
+
+    [Fact]
+    public void SessionSavedWithShortPrefixedNamesByOlderVersionCalculatesTheSame()
+    {
+        // Earlier versions renamed the imported trades in a short position and exported them with that name. A later
+        // recalculation in those versions could then also have tagged such a trade as a long position.
+        List<FutureTradeTaxCalculation> expected = Calculate(out _);
+        TaxEventLists oldSession = new() { FutureContractTrades = ParseFutures() };
+        foreach (FutureContractTrade trade in oldSession.FutureContractTrades.Where(trade => trade.AssetName is "NKZ4" || trade.Date == DateTime.Parse("2024-03-05 15:00:00")))
+        {
+            trade.AssetName = FutureContractTrade.ShortPositionPrefix + trade.AssetName;
+            trade.PositionType = trade.Date.Month == 3 ? PositionType.OPENLONG : PositionType.CLOSESHORT;
+        }
+        string json = new ExportTaxEventService(oldSession, new ResidencyStatusRecord(), new ShareIdentityRegistry()).SerialiseTaxEvents();
+        json.ShouldContain("\"Short NKZ4\"");
+
+        TaxEventLists imported = new JsonParseController(new AssetTypeToLoadSetting(), new ResidencyStatusRecord(), new ShareIdentityRegistry()).ParseFile(json);
+
+        imported.FutureContractTrades.ShouldAllBe(trade => !trade.AssetName.StartsWith(FutureContractTrade.ShortPositionPrefix));
+        List<FutureTradeTaxCalculation> results = Calculate(imported.FutureContractTrades, out _);
+        Find(results, "Short ESZ4", PositionType.CLOSESHORT, "2024-03-05").Gain.Amount.ShouldBe(15793.72m, Tolerance);
+        results.Sum(calc => calc.Gain.Amount).ShouldBe(expected.Sum(calc => calc.Gain.Amount), Tolerance);
+    }
+
+    [Fact]
+    public void PdfTradeListShowsShortPrefixAndContractValueOfEachGroupedTrade()
+    {
+        List<FutureTradeTaxCalculation> results = Calculate(out _);
+        TradeCalculationResult tradeCalculationResult = new(new UKTaxYear(), new ResidencyStatusRecord());
+        tradeCalculationResult.SetResult([.. results]);
+
+        Section section = new Document().AddSection();
+        new AllTradesListInYearSection(tradeCalculationResult).WriteSection(section, 2023);
+
+        List<Row> rows = [.. section.Elements.OfType<Table>().Single().Rows.Cast<Row>()];
+        rows.ShouldContain(row => GetCellText(row.Cells[2]) == "Short ESZ4");
+        // The 08-Jan ZH4 acquisition has two trades, listed in the row below it with their own contract values.
+        int combinedRow = rows.FindIndex(row => GetCellText(row.Cells[2]) == "ZH4" && GetCellText(row.Cells[1]) == new DateTime(2024, 1, 8).ToShortDateString());
+        Row subRow = rows[combinedRow + 1];
+        GetCellText(subRow.Cells[2]).ShouldBe("ZH4ZH4");
+        string contractValues = GetCellText(subRow.Cells[7]);
+        contractValues.ShouldContain("150");
+        contractValues.ShouldContain("76");
+    }
+
+    private static string GetCellText(Cell cell) =>
+        string.Concat(cell.Elements.OfType<Paragraph>().Select(paragraph => string.Concat(paragraph.Elements.OfType<Text>().Select(text => text.Content))));
 }

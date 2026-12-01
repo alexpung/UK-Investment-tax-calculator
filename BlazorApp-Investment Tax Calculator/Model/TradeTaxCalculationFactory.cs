@@ -26,8 +26,9 @@ public class TradeTaxCalculationFactory(ResidencyStatusRecord residencyStatusRec
         foreach (var tradeGroup in GroupFutureContractTradeByAssetName(trades))
         {
             List<FutureContractTrade> taggedTrades = UkMatchingRules.TagTradesWithOpenClose(tradeGroup);
-            // trade.CanonicalAssetName grouping is required as short positions is treated as a separate asset
-            groupedTrade.AddRange(taggedTrades.GroupBy(trade => (trade.Date.Date, trade.AcquisitionDisposal, trade.CanonicalAssetName)).Select(trades => new FutureTradeTaxCalculation(trades)));
+            // Short positions are treated as a separate asset, so a long and a short trade of a contract are never grouped together
+            groupedTrade.AddRange(taggedTrades.GroupBy(trade => (trade.Date.Date, trade.AcquisitionDisposal, trade.CanonicalAssetName, trade.IsShortPosition))
+                .Select(trades => new FutureTradeTaxCalculation(trades)));
         }
         SetResidencyStatus(groupedTrade, residencyStatusRecord);
         return groupedTrade;
