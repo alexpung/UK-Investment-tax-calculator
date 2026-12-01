@@ -44,55 +44,83 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
     public void MatchTrade(OptionTradeTaxCalculation trade1, OptionTradeTaxCalculation trade2, TaxMatchType taxMatchType, TaxableStatus taxableStatus)
     {
         TradePairSorter<OptionTradeTaxCalculation> tradePairSorter = new(trade1, trade2);
-        // Same-day trades are grouped and a group takes the time of its first trade, so on expiry day a purchase made after the sale
-        // can look like the later trade. The trade holding the exercise, assignment or expiry is the closing trade, so treat it as the later one.
-        if (taxMatchType == TaxMatchType.SAME_DAY && HasSettlement(tradePairSorter.EarlierTrade) && !HasSettlement(tradePairSorter.LatterTrade))
-        {
-            tradePairSorter = tradePairSorter with { EarlierTrade = tradePairSorter.LatterTrade, LatterTrade = tradePairSorter.EarlierTrade };
-        }
         if (trade1.CalculationCompleted || trade2.CalculationCompleted) return;
         if (trade1.UnmatchedQty == 0 || trade2.UnmatchedQty == 0) return;
 
-        decimal assignmentQty, expiredQty, exercisedQty;
-        // This part of the algo handle the case when you trade an option at the date of expiry and you traded/it expires/it is assigned/you exercise it in the same day
-        if (tradePairSorter.LatterTrade.UnmatchedQty < tradePairSorter.EarlierTrade.UnmatchedQty)
+        // The trade holding the expiry, assignment or exercise is the closing trade.
+        if (tradePairSorter.EarlierTrade.HasUnmatchedSettlement && !tradePairSorter.LatterTrade.HasUnmatchedSettlement)
         {
-            assignmentQty = tradePairSorter.LatterTrade.AssignedQty * tradePairSorter.LatterTrade.UnmatchedQty / tradePairSorter.LatterTrade.TotalQty;
-            expiredQty = tradePairSorter.LatterTrade.ExpiredQty * tradePairSorter.LatterTrade.UnmatchedQty / tradePairSorter.LatterTrade.TotalQty;
-            exercisedQty = tradePairSorter.LatterTrade.OwnerExercisedQty * tradePairSorter.LatterTrade.UnmatchedQty / tradePairSorter.LatterTrade.TotalQty;
+            // Same-day trades are grouped and a group takes the time of its first trade, so on expiry day a purchase made after the sale
+            // can look like the later trade. Treat the closing trade as the later one.
+            if (taxMatchType == TaxMatchType.SAME_DAY)
+            {
+                tradePairSorter = tradePairSorter with { EarlierTrade = tradePairSorter.LatterTrade, LatterTrade = tradePairSorter.EarlierTrade };
+            }
+            // Otherwise the closing trade is matched with a later purchase (bed and breakfast after an early exercise).
+            // An exercise is not a disposal and cannot be matched with a later purchase, so only the contracts sold are matched here.
+            else
+            {
+                decimal orderedQty = Math.Min(tradePairSorter.DisposalMatchQuantity, tradePairSorter.EarlierTrade.GetUnmatchedQty(TradeReason.OrderedTrade));
+                if (orderedQty > 0) MatchNormalTrade(tradePairSorter, taxMatchType, taxableStatus, orderedQty);
+                return;
+            }
         }
-        else
+
+        // The closing trade's unmatched contracts are spread over its matches in proportion,
+        // e.g. a same-day match with part of the closing trade takes that part of its sales, expiries and exercises.
+        OptionTradeTaxCalculation closingTrade = tradePairSorter.LatterTrade;
+        decimal proportion = tradePairSorter.DisposalMatchQuantity / closingTrade.UnmatchedQty;
+        decimal assignmentQty = closingTrade.GetUnmatchedQty(TradeReason.OptionAssigned) * proportion;
+        decimal expiredQty = closingTrade.GetUnmatchedQty(TradeReason.Expired) * proportion;
+        decimal exercisedQty = closingTrade.GetUnmatchedQty(TradeReason.OwnerExerciseOption) * proportion;
+        decimal orderedTradeQty = closingTrade.GetUnmatchedQty(TradeReason.OrderedTrade) * proportion;
+        if (assignmentQty > 0 && exercisedQty > 0) throw new ParseException($"{closingTrade} has both assignment and exercise which is impossible");
+        if (expiredQty > 0)
         {
-            assignmentQty = tradePairSorter.LatterTrade.AssignedQty * tradePairSorter.EarlierTrade.UnmatchedQty / tradePairSorter.LatterTrade.TotalQty;
-            expiredQty = tradePairSorter.LatterTrade.ExpiredQty * tradePairSorter.EarlierTrade.UnmatchedQty / tradePairSorter.LatterTrade.TotalQty;
-            exercisedQty = tradePairSorter.LatterTrade.OwnerExercisedQty * tradePairSorter.EarlierTrade.UnmatchedQty / tradePairSorter.LatterTrade.TotalQty;
+            MatchExpiredOption(tradePairSorter, taxMatchType, expiredQty, taxableStatus);
+            UseUnmatchedQty(tradePairSorter, TradeReason.Expired, expiredQty);
         }
-        if (assignmentQty > 0 && exercisedQty > 0) throw new ParseException($"{tradePairSorter.LatterTrade} has both assignment and exercise which is impossible");
-        if (expiredQty > 0) MatchExpiredOption(tradePairSorter, taxMatchType, expiredQty, taxableStatus);
-        if (exercisedQty > 0) MatchExercisedOption(tradePairSorter, taxMatchType, exercisedQty, taxableStatus);
-        if (assignmentQty > 0) MatchAssignedOption(tradePairSorter, taxMatchType, assignmentQty, taxableStatus);
-        if (tradePairSorter.DisposalMatchQuantity > 0) MatchNormalTrade(tradePairSorter, taxMatchType, taxableStatus);
+        if (exercisedQty > 0)
+        {
+            MatchExercisedOption(tradePairSorter, taxMatchType, exercisedQty, taxableStatus);
+            UseUnmatchedQty(tradePairSorter, TradeReason.OwnerExerciseOption, exercisedQty);
+        }
+        if (assignmentQty > 0)
+        {
+            MatchAssignedOption(tradePairSorter, taxMatchType, assignmentQty, taxableStatus);
+            UseUnmatchedQty(tradePairSorter, TradeReason.OptionAssigned, assignmentQty);
+        }
+        if (orderedTradeQty > 0) MatchNormalTrade(tradePairSorter, taxMatchType, taxableStatus, orderedTradeQty);
     }
 
-    private static bool HasSettlement(OptionTradeTaxCalculation trade) => trade.ExpiredQty > 0 || trade.AssignedQty > 0 || trade.OwnerExercisedQty > 0;
-
-    private void MatchNormalTrade(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, TaxMatchType taxMatchType, TaxableStatus taxableStatus)
+    /// <summary>
+    /// Record a match of <paramref name="qty"/> closing contracts of the given trade reason with the same number of opening contracts.
+    /// </summary>
+    private static void UseUnmatchedQty(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, TradeReason closingTradeReason, decimal qty)
     {
-        WrappedMoney allowableCost = tradePairSorter.AcquisitionTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, tradePairSorter.AcquisitionMatchQuantity);
-        WrappedMoney disposalProceed = tradePairSorter.DisposalTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, tradePairSorter.DisposalMatchQuantity);
+        tradePairSorter.LatterTrade.UseUnmatchedQty(closingTradeReason, qty);
+        tradePairSorter.EarlierTrade.UseUnmatchedQty(TradeReason.OrderedTrade, qty);
+    }
+
+    private void MatchNormalTrade(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, TaxMatchType taxMatchType, TaxableStatus taxableStatus, decimal matchQty)
+    {
+        WrappedMoney allowableCost = tradePairSorter.AcquisitionTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, matchQty);
+        WrappedMoney disposalProceed = tradePairSorter.DisposalTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, matchQty);
         // If written an option and the position is held to next tax year, full disposal proceed is taxed and allowable cost can only be reclaimed when the trade is closed.
         if (tradePairSorter.EarlierTrade.AcquisitionDisposal == TradeType.DISPOSAL && RefundIfNotInSameYear(tradePairSorter, allowableCost, "position closed"))
         {
             allowableCost = WrappedMoney.GetBaseCurrencyZero();
         }
-        TradeMatch disposalTradeMatch = CreateTradeMatch(tradePairSorter, tradePairSorter.AcquisitionMatchQuantity,
+        TradeMatch disposalTradeMatch = CreateTradeMatch(tradePairSorter, matchQty,
             allowableCost, disposalProceed, string.Empty, taxMatchType, taxableStatus);
         TradeMatch AcquisitionTradeMatch = disposalTradeMatch with
         {
             BaseCurrencyMatchAllowableCost = WrappedMoney.GetBaseCurrencyZero(),
             BaseCurrencyMatchDisposalProceed = WrappedMoney.GetBaseCurrencyZero(),
         };
-        AssignTradeMatch(tradePairSorter, tradePairSorter.AcquisitionMatchQuantity, AcquisitionTradeMatch, disposalTradeMatch);
+        AssignTradeMatch(tradePairSorter, matchQty, AcquisitionTradeMatch, disposalTradeMatch);
+        tradePairSorter.EarlierTrade.UseUnmatchedQty(TradeReason.OrderedTrade, matchQty);
+        tradePairSorter.LatterTrade.UseUnmatchedQty(TradeReason.OrderedTrade, matchQty);
     }
 
     /// <summary>
@@ -145,7 +173,7 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
             // If there is multiple exercise trades it doesn't matter which trade to roll up, as all trades are the same ticker and same day are treated as a single trade.
             tradePairSorter.LatterTrade.AttachTradeToUnderlying(premiumCost + exerciseCost, $"Option premium adjustment due to exercising option", TradeReason.OwnerExerciseOption);
             tradePairSorter.LatterTrade.ExcludeExerciseCostFromProceeds(exercisedQty);
-            tradeMatch = CreateTradeMatch(tradePairSorter, exercisedQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(), $"{exercisedQty} option exercised.", taxMatchType, taxableStatus);
+            tradeMatch = CreateTradeMatch(tradePairSorter, exercisedQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(), $"{exercisedQty:0.##} option exercised.", taxMatchType, taxableStatus);
         }
         else throw new InvalidDataException($"Unexpected settlement method {tradePairSorter.LatterTrade.SettlementMethod}");
         AssignTradeMatch(tradePairSorter, exercisedQty, tradeMatch, tradeMatch);
@@ -185,7 +213,7 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
                 tradePairSorter.EarlierTrade.RefundDisposalQty(assignmentQty);
             }
             tradeMatch = CreateTradeMatch(tradePairSorter, assignmentQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(),
-                $"{assignmentQty} option assigned. Option premium is carried over to trade of the underlying asset and no tax is assessed for this match", taxMatchType, taxableStatus);
+                $"{assignmentQty:0.##} option assigned. Option premium is carried over to trade of the underlying asset and no tax is assessed for this match", taxMatchType, taxableStatus);
         }
         else throw new InvalidDataException($"Unexpected settlement method {tradePairSorter.LatterTrade.SettlementMethod}");
         AssignTradeMatch(tradePairSorter, assignmentQty, tradeMatch, tradeMatch);

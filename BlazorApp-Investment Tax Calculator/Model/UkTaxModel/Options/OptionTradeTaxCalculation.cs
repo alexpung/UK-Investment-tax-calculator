@@ -101,6 +101,29 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         _refundedDisposalProceed -= GetSettlementTransactionCost(qty);
     }
 
+    /// <summary>
+    /// Quantity not yet matched, by how the contracts were opened or closed (ordered trade, expiry, assignment, exercise).
+    /// Each match uses up its share, so later matches split only what is left. This matters when a match takes only the
+    /// ordered contracts, such as a sale matched with a repurchase within 30 days after an early exercise.
+    /// </summary>
+    private readonly Dictionary<TradeReason, decimal> _unmatchedQtyByReason;
+
+    public decimal GetUnmatchedQty(TradeReason tradeReason) => _unmatchedQtyByReason.GetValueOrDefault(tradeReason);
+
+    /// <summary>
+    /// True if some expired, assigned or exercised contracts are not matched yet, i.e. this trade closes a position.
+    /// </summary>
+    public bool HasUnmatchedSettlement => GetUnmatchedQty(TradeReason.Expired) > 0 || GetUnmatchedQty(TradeReason.OptionAssigned) > 0 ||
+        GetUnmatchedQty(TradeReason.OwnerExerciseOption) > 0;
+
+    /// <summary>
+    /// Record that <paramref name="qty"/> contracts of the given trade reason have been matched.
+    /// </summary>
+    public void UseUnmatchedQty(TradeReason tradeReason, decimal qty)
+    {
+        _unmatchedQtyByReason[tradeReason] = Math.Max(0, GetUnmatchedQty(tradeReason) - qty);
+    }
+
     public OptionTradeTaxCalculation(IEnumerable<OptionTrade> trades) : base(trades)
     {
         if (!trades.Any())
@@ -111,6 +134,13 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         AssignedQty = trades.Where(trade => trade.TradeReason == TradeReason.OptionAssigned).Sum(trade => trade.Quantity);
         OwnerExercisedQty = trades.Where(trade => trade.TradeReason == TradeReason.OwnerExerciseOption).Sum(trade => trade.Quantity);
         OrderedTradeQty = trades.Where(trade => trade.TradeReason == TradeReason.OrderedTrade).Sum(trade => trade.Quantity);
+        _unmatchedQtyByReason = new()
+        {
+            [TradeReason.OrderedTrade] = OrderedTradeQty,
+            [TradeReason.Expired] = ExpiredQty,
+            [TradeReason.OptionAssigned] = AssignedQty,
+            [TradeReason.OwnerExerciseOption] = OwnerExercisedQty,
+        };
         PUTCALL = trades.First().PUTCALL;
     }
 
@@ -118,28 +148,36 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
     {
         string additionalInformation = string.Empty;
         WrappedMoney allowableCost = history.ValueChange * -1;
-        // Proceeds of the matched share of this disposal (sales, expiries and cash settlements).
-        WrappedMoney disposalProceed = GetProportionedCostOrProceed(matchQty);
+        // This match takes its share of each kind of contract still unmatched (sold, expired, exercised).
+        decimal proportion = matchQty / UnmatchedQty;
+        decimal orderedQty = GetUnmatchedQty(TradeReason.OrderedTrade) * proportion;
+        decimal expiredQty = GetUnmatchedQty(TradeReason.Expired) * proportion;
+        decimal exercisedQty = GetUnmatchedQty(TradeReason.OwnerExerciseOption) * proportion;
+        WrappedMoney disposalProceed = GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, orderedQty) +
+            GetProportionedCostOrProceedForTradeReason(TradeReason.Expired, expiredQty);
 
-        if (ExpiredQty > 0)
+        if (expiredQty > 0)
         {
-            additionalInformation += $"{ExpiredQty} option expired. ";
+            additionalInformation += $"{expiredQty:0.##} option expired. ";
         }
-        if (OwnerExercisedQty > 0 && SettlementMethod is SettlementMethods.DELIVERY)
+        if (exercisedQty > 0 && SettlementMethod is SettlementMethods.DELIVERY)
         {
-            decimal matchExerciseQty = matchQty * OwnerExercisedQty / TotalQty;
-            WrappedMoney exerciseAllowableCost = allowableCost * (matchExerciseQty / matchQty);
+            // Exercised options are rolled into the underlying trade together with their share of the cost and have no proceeds of their own.
+            WrappedMoney exerciseAllowableCost = allowableCost * (exercisedQty / matchQty);
             allowableCost -= exerciseAllowableCost;
-            additionalInformation += $"{matchExerciseQty:F2} option exercised. Premium carries over to the underlying trade.";
-            // Exercised options are rolled into the underlying trade and have no proceeds of their own, so take the exercise trades
-            // out of the proceeds rather than spreading the sale proceeds over the exercised contracts as well.
-            WrappedMoney exerciseTradeProceeds = TradeList.Where(trade => trade.TradeReason == TradeReason.OwnerExerciseOption).Select(trade => trade.NetProceed).Sum();
-            disposalProceed = (TotalCostOrProceed - exerciseTradeProceeds) * (matchQty / TotalQty);
-            AttachTradeToUnderlying(exerciseAllowableCost + GetSettlementTransactionCost(matchExerciseQty),
+            additionalInformation += $"{exercisedQty:F2} option exercised. Premium carries over to the underlying trade.";
+            AttachTradeToUnderlying(exerciseAllowableCost + GetSettlementTransactionCost(exercisedQty),
                 $"Option premium adjustment due to exercising option", TradeReason.OwnerExerciseOption);
-            ExcludeExerciseCostFromProceeds(matchExerciseQty);
+            ExcludeExerciseCostFromProceeds(exercisedQty);
         }
-        if (OwnerExercisedQty > 0 && SettlementMethod is SettlementMethods.CASH) additionalInformation += $"{OwnerExercisedQty:F2} option cash settled.";
+        if (exercisedQty > 0 && SettlementMethod is SettlementMethods.CASH)
+        {
+            disposalProceed += GetProportionedCostOrProceedForTradeReason(TradeReason.OwnerExerciseOption, exercisedQty);
+            additionalInformation += $"{exercisedQty:F2} option cash settled.";
+        }
+        UseUnmatchedQty(TradeReason.OrderedTrade, orderedQty);
+        UseUnmatchedQty(TradeReason.Expired, expiredQty);
+        UseUnmatchedQty(TradeReason.OwnerExerciseOption, exercisedQty);
 
         return new TradeMatch()
         {
