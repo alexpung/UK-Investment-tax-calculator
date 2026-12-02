@@ -235,4 +235,24 @@ public class OptionResidencyTest
         summary.GetTotalLoss([2024]).ShouldBe(new WrappedMoney(expectedLossIn2024));
         summary.GetTotalGain([2024]).ShouldBe(WrappedMoney.GetBaseCurrencyZero());
     }
+
+    /// <summary>
+    /// Number of disposals: a put written and assigned with delivery of shares in the same tax year is part of the share purchase
+    /// (TCGA 1992 s144(2)), so it is not a disposal. A put written and bought back is.
+    /// </summary>
+    [Theory]
+    [InlineData(TradeReason.OptionAssigned, 0)]
+    [InlineData(TradeReason.OrderedTrade, 1)]
+    public void WrittenPutCountsAsDisposalOnlyWhenNotAssignedWithShares(TradeReason closingReason, int expectedDisposals)
+    {
+        ResidencyStatusRecord residency = new();
+        List<TaxEvent> events = [PutTrade("10-Apr-24 10:00:00", TradeType.DISPOSAL, TradeReason.OrderedTrade, 300),
+            PutTrade("19-Apr-24 16:20:00", TradeType.ACQUISITION, closingReason, closingReason == TradeReason.OrderedTrade ? 100 : 0)];
+        if (closingReason == TradeReason.OptionAssigned) events.Add(AssignedShares("19-Apr-24 16:20:00"));
+        List<ITradeTaxCalculation> result = TradeCalculationHelper.CalculateTrades(events, out _, residency);
+
+        TradeCalculationResult summary = new(new UKTaxYear(), residency);
+        summary.SetResult(result);
+        summary.GetNumberOfDisposals([2024], AssetGroupType.OTHERASSETS).ShouldBe(expectedDisposals);
+    }
 }

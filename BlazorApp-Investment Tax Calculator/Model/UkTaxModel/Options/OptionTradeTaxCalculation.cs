@@ -213,6 +213,8 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
             BaseCurrencyMatchDisposalProceed = disposalProceed,
             Section104HistorySnapshot = history,
             AdditionalInformation = additionalInformation,
+            // A match of only delivery-settled exercises is not a disposal: the premium moves to the share trade (TCGA 1992 s144(3)).
+            IsDisposal = orderedQty > 0 || expiredQty > 0 || SettlementMethod is not SettlementMethods.DELIVERY,
             IsTaxable = taxableStatus
         };
     }

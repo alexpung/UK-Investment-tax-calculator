@@ -203,7 +203,8 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
             // If there is multiple exercise trades it doesn't matter which trade to roll up, as all trades are the same ticker and same day are treated as a single trade.
             tradePairSorter.LatterTrade.AttachTradeToUnderlying(premiumCost + exerciseCost, $"Option premium adjustment due to exercising option", TradeReason.OwnerExerciseOption);
             tradePairSorter.LatterTrade.ExcludeExerciseCostFromProceeds(exercisedQty);
-            tradeMatch = CreateTradeMatch(tradePairSorter, exercisedQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(), $"{exercisedQty:0.##} option exercised.", taxMatchType, taxableStatus);
+            tradeMatch = CreateTradeMatch(tradePairSorter, exercisedQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(), $"{exercisedQty:0.##} option exercised.", taxMatchType, taxableStatus)
+                with { IsDisposal = false };
         }
         else throw new InvalidDataException($"Unexpected settlement method {tradePairSorter.LatterTrade.SettlementMethod}");
         AssignTradeMatch(tradePairSorter, exercisedQty, tradeMatch, tradeMatch);
@@ -237,7 +238,8 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
                 tradePairSorter.EarlierTrade.RefundDisposalQty(assignmentQty);
             }
             tradeMatch = CreateTradeMatch(tradePairSorter, assignmentQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(),
-                $"{assignmentQty:0.##} option assigned. Option premium is carried over to trade of the underlying asset and no tax is assessed for this match", taxMatchType, taxableStatus);
+                $"{assignmentQty:0.##} option assigned. Option premium is carried over to trade of the underlying asset and no tax is assessed for this match", taxMatchType, taxableStatus)
+                with { IsDisposal = false };
         }
         else throw new InvalidDataException($"Unexpected settlement method {tradePairSorter.LatterTrade.SettlementMethod}");
         AssignTradeMatch(tradePairSorter, assignmentQty, tradeMatch, tradeMatch);
@@ -287,7 +289,7 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         _cashSettlementDisposals.Add(CreateCashSettlementDisposal(tradePairSorter, taxMatchType, assignmentQty, premium, cashPaid, assignedTaxableStatus));
         return CreateTradeMatch(tradePairSorter, assignmentQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(),
             $"{assignmentQty:F2} option is cash settled on {assignment.Date:d}. The premium and the cash paid are taxed on that date as a separate disposal.",
-            taxMatchType, taxableStatus);
+            taxMatchType, taxableStatus) with { IsDisposal = false };
     }
 
     /// <summary>

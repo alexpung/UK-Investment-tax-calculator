@@ -44,6 +44,17 @@ public class TradeCalculationResult(ITaxYear taxYear, ResidencyStatusRecord resi
         _totalLoss.Clear();
     }
 
+    /// <summary>
+    /// Whether a trade counts as a disposal in the yearly totals and number of disposals: it has a taxable match that is a disposal,
+    /// or it is an option whose premium is taxed in this year (e.g. a written option still open, or one closed in a later tax year
+    /// whose closing cost is listed as a refund). An option exercised or assigned with delivery of shares is not a disposal, because
+    /// its premium is part of the share trade (TCGA 1992 s144(2) and (3)).
+    /// </summary>
+    private static bool IsReportedDisposal(ITradeTaxCalculation trade) =>
+        trade.AcquisitionDisposal == TradeType.DISPOSAL &&
+        (trade.MatchHistory.Exists(match => match.IsTaxable is TaxableStatus.TAXABLE && match.IsDisposal) ||
+         (trade is OptionTradeTaxCalculation && trade.ResidencyStatusAtTrade != ResidencyStatus.NonResident && trade.TotalProceeds.Amount != 0));
+
     public void SetResult(List<ITradeTaxCalculation> tradeTaxCalculations)
     {
         foreach (var trade in tradeTaxCalculations)
@@ -67,7 +78,7 @@ public class TradeCalculationResult(ITaxYear taxYear, ResidencyStatusRecord resi
         foreach (var group in groupedTradeByYear)
         {
             TradeByYear[group.Key] = [.. group];
-            DisposalByYear[group.Key] = [.. group.Where(trade => trade.AcquisitionDisposal == TradeType.DISPOSAL && (trade.MatchHistory.Exists(match => match.IsTaxable is TaxableStatus.TAXABLE) || (trade is OptionTradeTaxCalculation { UnmatchedQty: > 0 } && trade.ResidencyStatusAtTrade != ResidencyStatus.NonResident)))];
+            DisposalByYear[group.Key] = [.. group.Where(IsReportedDisposal)];
             DisposalByYearIncludeNonTaxable[group.Key] = [.. group.Where(trade => trade.AcquisitionDisposal == TradeType.DISPOSAL)];
             _numberOfDisposals[group.Key] = DisposalByYear[group.Key].Count;
             _disposalProceeds[group.Key] = DisposalByYear[group.Key].Sum(trade => trade.TotalProceeds).Floor();

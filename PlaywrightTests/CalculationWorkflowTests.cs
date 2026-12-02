@@ -1,4 +1,4 @@
-using Microsoft.Playwright;
+﻿using Microsoft.Playwright;
 using NUnit.Framework;
 
 namespace PlaywrightTests;
@@ -21,7 +21,7 @@ public class CalculationWorkflowTests : PlaywrightTestBase
     private const int ExpectedCgtRows = 8;
     private const int ExpectedDividendRows = 3;
     private const int ExpectedSection104Rows = 17;
-    private const int ExpectedDisposals = 12;
+    private const int ExpectedDisposals = 9; // options exercised or assigned with delivery of shares are not disposals (TCGA 1992 s144(2), (3))
     private const string ExpectedDisposalProceeds = "£3,617,218.00";
     // Baselines align with current stock-split/corporate-action sequencing logic.
     private const string ExpectedAllowableCost = "£7,006,456.00";
