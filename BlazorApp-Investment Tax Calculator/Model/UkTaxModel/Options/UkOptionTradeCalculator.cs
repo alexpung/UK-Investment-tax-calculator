@@ -301,6 +301,12 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         OptionTradeTaxCalculation written = tradePairSorter.DisposalTrade;
         OptionTradeTaxCalculation assignment = tradePairSorter.AcquisitionTrade;
         OptionTrade assignmentTrade = assignment.TradeList.OfType<OptionTrade>().First(trade => trade.TradeReason == TradeReason.OptionAssigned);
+        // Keep the premium and the costs of writing the option separate: a trade's gross proceeds cannot be negative,
+        // but the net premium can be if the costs were more than the premium.
+        List<Trade> writeTrades = [.. written.TradeList.Where(trade => trade.TradeReason == TradeReason.OrderedTrade)];
+        decimal proportion = written.OrderedTradeQty == 0 ? 0 : assignmentQty / written.OrderedTradeQty;
+        decimal grossPremium = writeTrades.Sum(trade => trade.GrossProceed.BaseCurrencyAmount.Amount) * proportion;
+        decimal writingCosts = writeTrades.SelectMany(trade => trade.Expenses).Sum(expense => expense.BaseCurrencyAmount.Amount) * proportion;
         OptionTrade settlementTrade = new()
         {
             AssetName = assignmentTrade.AssetName,
@@ -314,7 +320,8 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
             AcquisitionDisposal = TradeType.DISPOSAL,
             TradeReason = TradeReason.OptionAssigned,
             Quantity = assignmentQty,
-            GrossProceed = new DescribedMoney(premium.Amount, WrappedMoney.BaseCurrency, 1, "Premium received"),
+            GrossProceed = new DescribedMoney(grossPremium, WrappedMoney.BaseCurrency, 1, "Premium received"),
+            Expenses = writingCosts == 0 ? [] : [new DescribedMoney(writingCosts, WrappedMoney.BaseCurrency, 1, "Costs of writing the option")],
             Description = $"Cash settlement of {assignmentQty:0.##} option(s) written on {written.Date:d}: the premium is the consideration and the " +
                 $"{cashPaid} paid is an incidental cost (TCGA 1992 s144A(2))",
         };

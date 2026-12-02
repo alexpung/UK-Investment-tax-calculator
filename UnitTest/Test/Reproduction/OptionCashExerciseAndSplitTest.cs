@@ -73,4 +73,32 @@ public class OptionCashExerciseAndSplitTest
             Should.NotThrow(trade.PrintToTextFile);
         }
     }
+
+    /// <summary>
+    /// A cash-settled put written for £1 with £2 commission (net premium -£1) and assigned in a later tax year with £100 paid.
+    /// The settlement disposal must keep the £1 premium and £2 costs separately (a trade's gross proceeds cannot be negative)
+    /// and give a £101 loss.
+    /// </summary>
+    [Fact]
+    public void CashSettledAssignmentWithCostsAbovePremium()
+    {
+        const string symbol = "IDX   240419P04000000";
+        string orders =
+            $"""<Order currency="GBP" fxRateToBase="1" assetCategory="OPT" symbol="{symbol}" description="{symbol}" underlyingSymbol="IDX" multiplier="100" strike="4000" expiry="19-Apr-24" putCall="P" dateTime="01-Mar-24 10:00:00" quantity="-1" proceeds="1" taxes="0" ibCommission="-2" ibCommissionCurrency="GBP" notes="" buySell="SELL" isin="" levelOfDetail="ORDER" />""" +
+            $"""<Order currency="GBP" fxRateToBase="1" assetCategory="OPT" symbol="{symbol}" description="{symbol}" underlyingSymbol="IDX" multiplier="100" strike="4000" expiry="19-Apr-24" putCall="P" dateTime="19-Apr-24 16:20:00" quantity="1" proceeds="0" taxes="0" ibCommission="0" ibCommissionCurrency="GBP" notes="A;C" buySell="BUY" isin="" levelOfDetail="ORDER" />""";
+        string funds = $"""<StatementOfFundsLine currency="GBP" fxRateToBase="1" date="19-Apr-24" reportDate="19-Apr-24" assetCategory="OPT" symbol="{symbol}" activityDescription="Option Cash Settlement for: Assignment ( IDX 19APR24 4000 P )" amount="-100" activityCode="ADJ" levelOfDetail="Currency" />""";
+
+        List<ITradeTaxCalculation> result = Calculate(orders, funds);
+
+        OptionTradeTaxCalculation settlement = result.OfType<OptionTradeTaxCalculation>()
+            .Where(trade => trade.AcquisitionDisposal == TradeType.DISPOSAL).OrderBy(trade => trade.Date).Last();
+        settlement.Date.Year.ShouldBe(2024);
+        settlement.Date.Month.ShouldBe(4);
+        Trade settlementTrade = settlement.TradeList.ShouldHaveSingleItem();
+        settlementTrade.GrossProceed.BaseCurrencyAmount.ShouldBe(new WrappedMoney(1));
+        settlementTrade.Expenses.Sum(expense => expense.BaseCurrencyAmount.Amount).ShouldBe(2);
+        settlement.TotalProceeds.ShouldBe(new WrappedMoney(-1));
+        settlement.TotalAllowableCost.ShouldBe(new WrappedMoney(100));
+        settlement.Gain.ShouldBe(new WrappedMoney(-101));
+    }
 }
