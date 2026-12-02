@@ -13,8 +13,7 @@
             </p>
             <p>
                 An option can be traded, exercised, assigned and expire on the same day, and only part of a position can be
-                assigned. The app combines all of that day's trades in the series and matches each outcome in proportion
-                to its quantity.
+                assigned. How the app matches these is explained under "Matching exercises and assignments" below.
             </p>
         </div>
 
@@ -86,6 +85,109 @@
                 When importing, every exercise or assignment must have a matching share trade or cash settlement on the same
                 day in your files. If one is missing, the import stops with an error naming the option, which usually
                 means a statement is missing.
+            </div>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">Matching exercises and assignments</h2>
+            <ul>
+                <li>
+                    <strong>One combined trade per day.</strong> As with shares, all of a day's trades in a series are combined.
+                    A closing trade can therefore mix contracts that were sold or bought back, expired, and exercised or
+                    assigned.
+                </li>
+                <li>
+                    <strong>Each match gets the same mix.</strong> The combined trade is matched by the usual rules (same day,
+                    30 days, Section 104 pool). The app doesn't pick which contracts were exercised. Every match takes the same
+                    share of sold, expired and exercised contracts as the whole trade.
+                </li>
+                <li>
+                    <strong>Exercised contracts move their cost.</strong> The cost matched to an exercised or assigned contract
+                    is moved to the share trade instead of giving a gain or loss on the option.
+                </li>
+                <li>
+                    <strong>Time of day doesn't matter.</strong> An option bought on expiry day after the sale is matched the
+                    same way as one bought before it.
+                </li>
+            </ul>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5 card-title">Worked example: selling and exercising on expiry day</h2>
+                <p>
+                    You hold 2 calls (strike £50, 100 shares each) in the Section 104 pool, bought for £200 (£100 each). On
+                    expiry day, 20 September 2024:
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr><th>Time</th><th>Trade</th><th class="text-end">Amount</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>09:30</td><td>Buy 2 calls</td><td class="text-end">£100 cost (£50 each)</td></tr>
+                            <tr><td>11:00</td><td>Sell 1 call</td><td class="text-end">£120 proceeds</td></tr>
+                            <tr><td>16:20</td><td>Exercise 3 calls, buying 300 shares at £50</td><td class="text-end">£15,000 cost</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>
+                    The closing trade is <strong>4 contracts: 1 sold and 3 exercised</strong>, so ¼ sold and ¾ exercised. The
+                    same-day purchase covers 2 of the 4 contracts and the pool covers the other 2. Each match is ¼ sold and ¾
+                    exercised:
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr><th>Match</th><th class="text-end">Contracts</th><th class="text-end">Sold part: gain on the option</th><th class="text-end">Exercised part: added to share cost</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Same day (2 at £50)</td><td class="text-end">2</td><td class="text-end">½ contract: £120 × ½ − £50 × ½ = £35</td><td class="text-end">1½ × £50 = £75</td></tr>
+                            <tr><td>Section 104 (2 at £100)</td><td class="text-end">2</td><td class="text-end">½ contract: £120 × ½ − £100 × ½ = £10</td><td class="text-end">1½ × £100 = £150</td></tr>
+                            <tr class="fw-bold"><td>Total</td><td class="text-end">4</td><td class="text-end">£45</td><td class="text-end">£225</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="mb-0">
+                    The option shows a £45 gain, and the 300 shares cost £15,225. Together they account for the £180 net spent
+                    on the options (£300 paid, £120 received): £225 − £45 = £180. The result is the same if the 2 calls were
+                    bought after the sale.
+                </p>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">Early exercise and the 30-day rule</h2>
+            <p>
+                Exercising an option is not a disposal of it (CG55600). The
+                <a href="HowItWorks/30-day-rule" class="link-styled">30-day rule</a> only matches disposals with later
+                purchases, so an exercised contract is never matched with an option bought in the following 30 days. It is
+                matched with that day's purchases or the Section 104 pool. Contracts sold on the same day as the exercise are
+                matched under the 30-day rule as normal.
+            </p>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5 card-title">Worked example: early exercise, then buying the option again</h2>
+                <p>You buy 2 calls (strike £50) on 3 June 2024 for £200 (£100 each). Then:</p>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr><th>Date</th><th>Trade</th><th>Matched with</th><th class="text-end">Result</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>1 Aug</td><td>Sell 1 call for £150</td><td>The 12 Aug purchase (30-day rule)</td><td class="text-end">£150 − £120 = £30 gain</td></tr>
+                            <tr><td>1 Aug</td><td>Exercise 1 call, buying 100 shares for £5,000</td><td>Section 104 pool</td><td class="text-end">£100 added to share cost</td></tr>
+                            <tr><td>12 Aug</td><td>Buy 1 call for £120</td><td>Used by the 1 Aug sale</td><td class="text-end">–</td></tr>
+                            <tr><td>20 Sep</td><td>Last call expires</td><td>Section 104 pool</td><td class="text-end">£100 loss</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="mb-0">
+                    The option shows a net £70 loss, and the shares cost £5,100. The 12 August purchase is within 30 days of the
+                    exercise, but only the sale can use it.
+                </p>
             </div>
         </div>
     </ChildContent>
