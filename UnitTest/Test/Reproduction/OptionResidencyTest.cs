@@ -123,4 +123,42 @@ public class OptionResidencyTest
         summary.GetNumberOfDisposals([2025]).ShouldBe(0);
         summary.GetDisposalProceeds([2025]).ShouldBe(WrappedMoney.GetBaseCurrencyZero());
     }
+
+    private static OptionTrade CallTrade(string date, TradeType type, decimal qty, decimal proceeds) => new()
+    {
+        AssetName = "XYZ  19-Dec-25C50",
+        Date = DateTime.Parse(date, CultureInfo.InvariantCulture),
+        Underlying = "XYZ",
+        StrikePrice = new WrappedMoney(50),
+        ExpiryDate = DateTime.Parse("19-Dec-25 16:20:00", CultureInfo.InvariantCulture),
+        PUTCALL = PUTCALL.CALL,
+        Multiplier = 100,
+        TradeReason = TradeReason.OrderedTrade,
+        Quantity = qty,
+        GrossProceed = new DescribedMoney(proceeds, "GBP", 1),
+        AcquisitionDisposal = type,
+        Description = $"{type}"
+    };
+
+    /// <summary>
+    /// 2 calls bought before leaving (£100 each) and 2 while away (£50 each), pool average £75. 3 sold while away for £600:
+    /// the 2 bought while away are not taxable, the other is taxable on return. The last one, sold after return for £250, is taxable.
+    /// </summary>
+    [Fact]
+    public void ContractsBoughtWhileAwayAreTaxableWhenSoldAfterReturn()
+    {
+        ResidencyStatusRecord residency = Residency("2023-04-06", "2025-04-05", ResidencyStatus.TemporaryNonResident);
+        List<ITradeTaxCalculation> result = TradeCalculationHelper.CalculateTrades(
+            [CallTrade("01-Mar-23 10:00:00", TradeType.ACQUISITION, 2, 200),
+             CallTrade("01-Jun-23 10:00:00", TradeType.ACQUISITION, 2, 100),
+             CallTrade("01-Sep-23 10:00:00", TradeType.DISPOSAL, 3, 600),
+             CallTrade("01-Jun-25 10:00:00", TradeType.DISPOSAL, 1, 250)], out _, residency);
+
+        TradeCalculationResult summary = new(new UKTaxYear(), residency);
+        summary.SetResult(result);
+        summary.GetNumberOfDisposals([2025]).ShouldBe(2);
+        summary.GetDisposalProceeds([2025]).ShouldBe(new WrappedMoney(450)); // 200 (1 of 3 sold while away) + 250
+        summary.GetAllowableCosts([2025]).ShouldBe(new WrappedMoney(150));
+        summary.GetTotalGain([2025]).ShouldBe(new WrappedMoney(300));
+    }
 }

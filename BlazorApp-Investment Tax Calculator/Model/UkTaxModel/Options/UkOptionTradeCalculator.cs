@@ -69,11 +69,12 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         // The closing trade's unmatched contracts are spread over its matches in proportion,
         // e.g. a same-day match with part of the closing trade takes that part of its sales, expiries and exercises.
         OptionTradeTaxCalculation closingTrade = tradePairSorter.LatterTrade;
-        decimal proportion = tradePairSorter.DisposalMatchQuantity / closingTrade.UnmatchedQty;
-        decimal assignmentQty = closingTrade.GetUnmatchedQty(TradeReason.OptionAssigned) * proportion;
-        decimal expiredQty = closingTrade.GetUnmatchedQty(TradeReason.Expired) * proportion;
-        decimal exercisedQty = closingTrade.GetUnmatchedQty(TradeReason.OwnerExerciseOption) * proportion;
-        decimal orderedTradeQty = closingTrade.GetUnmatchedQty(TradeReason.OrderedTrade) * proportion;
+        decimal matchQty = tradePairSorter.DisposalMatchQuantity;
+        decimal unmatchedQty = closingTrade.UnmatchedQty;
+        decimal assignmentQty = closingTrade.GetUnmatchedQty(TradeReason.OptionAssigned) * matchQty / unmatchedQty;
+        decimal expiredQty = closingTrade.GetUnmatchedQty(TradeReason.Expired) * matchQty / unmatchedQty;
+        decimal exercisedQty = closingTrade.GetUnmatchedQty(TradeReason.OwnerExerciseOption) * matchQty / unmatchedQty;
+        decimal orderedTradeQty = closingTrade.GetUnmatchedQty(TradeReason.OrderedTrade) * matchQty / unmatchedQty;
         if (assignmentQty > 0 && exercisedQty > 0) throw new ParseException($"{closingTrade} has both assignment and exercise which is impossible");
         if (expiredQty > 0)
         {

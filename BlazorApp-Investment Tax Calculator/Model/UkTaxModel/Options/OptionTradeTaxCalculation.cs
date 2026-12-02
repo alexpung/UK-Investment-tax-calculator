@@ -77,7 +77,8 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
             _ => throw new ArgumentException($"Unexpected trade reason {tradeReason}")
         };
         if (totalQty == 0) return WrappedMoney.GetBaseCurrencyZero();
-        return qty / totalQty * totalValue;
+        // Multiply before dividing so that e.g. 1 of 3 contracts sold for £600 gives exactly £200.
+        return totalValue * qty / totalQty;
     }
 
     /// <summary>
@@ -149,10 +150,9 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         string additionalInformation = string.Empty;
         WrappedMoney allowableCost = history.ValueChange * -1;
         // This match takes its share of each kind of contract still unmatched (sold, expired, exercised).
-        decimal proportion = matchQty / UnmatchedQty;
-        decimal orderedQty = GetUnmatchedQty(TradeReason.OrderedTrade) * proportion;
-        decimal expiredQty = GetUnmatchedQty(TradeReason.Expired) * proportion;
-        decimal exercisedQty = GetUnmatchedQty(TradeReason.OwnerExerciseOption) * proportion;
+        decimal orderedQty = GetUnmatchedQty(TradeReason.OrderedTrade) * matchQty / UnmatchedQty;
+        decimal expiredQty = GetUnmatchedQty(TradeReason.Expired) * matchQty / UnmatchedQty;
+        decimal exercisedQty = GetUnmatchedQty(TradeReason.OwnerExerciseOption) * matchQty / UnmatchedQty;
         WrappedMoney disposalProceed = GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, orderedQty) +
             GetProportionedCostOrProceedForTradeReason(TradeReason.Expired, expiredQty);
 
