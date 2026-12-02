@@ -161,4 +161,47 @@ public class OptionResidencyTest
         summary.GetAllowableCosts([2025]).ShouldBe(new WrappedMoney(150));
         summary.GetTotalGain([2025]).ShouldBe(new WrappedMoney(300));
     }
+
+    /// <summary>
+    /// With "deduct closing cost in the tax year written" selected, a put written while non-resident and bought back or assigned
+    /// after returning still has nothing taxable in either year, and no refund.
+    /// </summary>
+    [Theory]
+    [InlineData(TradeReason.OrderedTrade, 100)]
+    [InlineData(TradeReason.OptionAssigned, 0)]
+    public void PutWrittenWhileNonResidentWithDeductInWrittenYearSetting(TradeReason closingReason, decimal closingCost)
+    {
+        ResidencyStatusRecord residency = Residency("2023-04-06", "2024-04-05", ResidencyStatus.NonResident);
+        List<TaxEvent> events = [PutTrade("01-Mar-24 10:00:00", TradeType.DISPOSAL, TradeReason.OrderedTrade, 300),
+            PutTrade("19-Apr-24 16:20:00", TradeType.ACQUISITION, closingReason, closingCost)];
+        if (closingReason == TradeReason.OptionAssigned) events.Add(AssignedShares("19-Apr-24 16:20:00"));
+        List<ITradeTaxCalculation> result = TradeCalculationHelper.CalculateTrades(events, out _, residency,
+            new OptionCalculationSetting { DeductClosingCostInWrittenTaxYear = true });
+
+        result.OfType<OptionTradeTaxCalculation>().SelectMany(trade => trade.TaxRepayList).ShouldBeEmpty();
+        TradeCalculationResult summary = new(new UKTaxYear(), residency);
+        summary.SetResult(result);
+        summary.GetNumberOfDisposals([2023, 2024], AssetGroupType.OTHERASSETS).ShouldBe(0);
+        summary.GetTotalGain([2023, 2024], AssetGroupType.OTHERASSETS).ShouldBe(WrappedMoney.GetBaseCurrencyZero());
+        summary.GetTotalLoss([2023, 2024], AssetGroupType.OTHERASSETS).ShouldBe(WrappedMoney.GetBaseCurrencyZero());
+    }
+
+    /// <summary>
+    /// With "deduct closing cost in the tax year written" selected, a put written while resident (2023/24) and bought back while
+    /// non-resident (2024/25) has its buyback cost deducted in 2023/24, the same net result as the default £300 gain less the £100 refund.
+    /// </summary>
+    [Fact]
+    public void PutWrittenWhileResidentBoughtBackWhileNonResidentWithDeductInWrittenYearSetting()
+    {
+        ResidencyStatusRecord residency = Residency("2024-04-06", "2027-04-05", ResidencyStatus.NonResident);
+        List<ITradeTaxCalculation> result = TradeCalculationHelper.CalculateTrades(
+            [PutTrade("01-Mar-24 10:00:00", TradeType.DISPOSAL, TradeReason.OrderedTrade, 300),
+             PutTrade("15-Apr-24 10:00:00", TradeType.ACQUISITION, TradeReason.OrderedTrade, 100)], out _, residency,
+            new OptionCalculationSetting { DeductClosingCostInWrittenTaxYear = true });
+
+        result.OfType<OptionTradeTaxCalculation>().SelectMany(trade => trade.TaxRepayList).ShouldBeEmpty();
+        TradeCalculationResult summary = new(new UKTaxYear(), residency);
+        summary.SetResult(result);
+        summary.GetTotalGain([2023]).ShouldBe(new WrappedMoney(200));
+    }
 }
