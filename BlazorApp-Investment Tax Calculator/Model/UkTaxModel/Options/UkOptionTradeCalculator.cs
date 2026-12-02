@@ -56,12 +56,10 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
             {
                 tradePairSorter = tradePairSorter with { EarlierTrade = tradePairSorter.LatterTrade, LatterTrade = tradePairSorter.EarlierTrade };
             }
-            // Otherwise the closing trade is matched with a later purchase (bed and breakfast after an early exercise).
-            // An exercise is not a disposal and cannot be matched with a later purchase, so only the contracts sold are matched here.
+            // Otherwise the closing trade is matched with a later purchase (30-day rule after an early exercise).
             else
             {
-                decimal orderedQty = Math.Min(tradePairSorter.DisposalMatchQuantity, tradePairSorter.EarlierTrade.GetUnmatchedQty(TradeReason.OrderedTrade));
-                if (orderedQty > 0) MatchNormalTrade(tradePairSorter, taxMatchType, taxableStatus, orderedQty);
+                MatchDisposalsWithLaterPurchase(tradePairSorter, taxMatchType, taxableStatus);
                 return;
             }
         }
@@ -69,12 +67,12 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         // The closing trade's unmatched contracts are spread over its matches in proportion,
         // e.g. a same-day match with part of the closing trade takes that part of its sales, expiries and exercises.
         OptionTradeTaxCalculation closingTrade = tradePairSorter.LatterTrade;
-        decimal matchQty = tradePairSorter.DisposalMatchQuantity;
-        decimal unmatchedQty = closingTrade.UnmatchedQty;
-        decimal assignmentQty = closingTrade.GetUnmatchedQty(TradeReason.OptionAssigned) * matchQty / unmatchedQty;
-        decimal expiredQty = closingTrade.GetUnmatchedQty(TradeReason.Expired) * matchQty / unmatchedQty;
-        decimal exercisedQty = closingTrade.GetUnmatchedQty(TradeReason.OwnerExerciseOption) * matchQty / unmatchedQty;
-        decimal orderedTradeQty = closingTrade.GetUnmatchedQty(TradeReason.OrderedTrade) * matchQty / unmatchedQty;
+        Dictionary<TradeReason, decimal> parts = closingTrade.SplitUnmatchedQty(tradePairSorter.DisposalMatchQuantity,
+            TradeReason.Expired, TradeReason.OwnerExerciseOption, TradeReason.OptionAssigned, TradeReason.OrderedTrade);
+        decimal assignmentQty = parts[TradeReason.OptionAssigned];
+        decimal expiredQty = parts[TradeReason.Expired];
+        decimal exercisedQty = parts[TradeReason.OwnerExerciseOption];
+        decimal orderedTradeQty = parts[TradeReason.OrderedTrade];
         if (assignmentQty > 0 && exercisedQty > 0) throw new ParseException($"{closingTrade} has both assignment and exercise which is impossible");
         if (expiredQty > 0)
         {
@@ -92,6 +90,30 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
             UseUnmatchedQty(tradePairSorter, TradeReason.OptionAssigned, assignmentQty);
         }
         if (orderedTradeQty > 0) MatchNormalTrade(tradePairSorter, taxMatchType, taxableStatus, orderedTradeQty);
+    }
+
+    /// <summary>
+    /// Match a disposal of bought options with a purchase of the same option within the next 30 days.
+    /// Exercising an option settled by delivery is not a disposal (TCGA 1992 s144(3)), so those contracts are not matched here and
+    /// come from that day's purchases or the Section 104 pool instead. Contracts sold, and cash-settled exercises, which are a disposal
+    /// for the cash received (s144A(3)), are matched in proportion.
+    /// </summary>
+    private void MatchDisposalsWithLaterPurchase(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, TaxMatchType taxMatchType, TaxableStatus taxableStatus)
+    {
+        OptionTradeTaxCalculation disposal = tradePairSorter.EarlierTrade;
+        TradeReason[] disposalReasons = disposal.SettlementMethod is SettlementMethods.CASH
+            ? [TradeReason.OrderedTrade, TradeReason.OwnerExerciseOption]
+            : [TradeReason.OrderedTrade];
+        decimal matchQty = Math.Min(tradePairSorter.DisposalMatchQuantity, disposalReasons.Sum(disposal.GetUnmatchedQty));
+        Dictionary<TradeReason, decimal> parts = disposal.SplitUnmatchedQty(matchQty, disposalReasons);
+        decimal cashExercisedQty = parts.GetValueOrDefault(TradeReason.OwnerExerciseOption);
+        if (cashExercisedQty > 0)
+        {
+            MatchExercisedOption(tradePairSorter, taxMatchType, cashExercisedQty, taxableStatus);
+            disposal.UseUnmatchedQty(TradeReason.OwnerExerciseOption, cashExercisedQty);
+            tradePairSorter.LatterTrade.UseUnmatchedQty(TradeReason.OrderedTrade, cashExercisedQty);
+        }
+        if (parts[TradeReason.OrderedTrade] > 0) MatchNormalTrade(tradePairSorter, taxMatchType, taxableStatus, parts[TradeReason.OrderedTrade]);
     }
 
     /// <summary>

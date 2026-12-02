@@ -105,8 +105,9 @@
                     share of sold, expired and exercised contracts as the whole trade.
                 </li>
                 <li>
-                    <strong>Exercised contracts move their cost.</strong> The cost matched to an exercised or assigned contract
-                    is moved to the share trade instead of giving a gain or loss on the option.
+                    <strong>Exercised contracts move their cost.</strong> For options settled by delivery of shares, the cost
+                    matched to an exercised or assigned contract is moved to the share trade instead of giving a gain or loss on
+                    the option. Cash-settled contracts give a gain or loss on the option itself.
                 </li>
                 <li>
                     <strong>Time of day doesn't matter.</strong> An option bought on expiry day after the sale is matched the
@@ -162,11 +163,15 @@
         <div class="section">
             <h2 class="section-title">Early exercise and the 30-day rule</h2>
             <p>
-                Exercising an option is not a disposal of it (CG55600). The
+                Exercising an option settled by delivery of shares is not a disposal of it (TCGA 1992 s144(3), CG55600). The
                 <a href="HowItWorks/30-day-rule" class="link-styled">30-day rule</a> only matches disposals with later
-                purchases, so an exercised contract is never matched with an option bought in the following 30 days. It is
+                purchases, so such an exercised contract is never matched with an option bought in the following 30 days. It is
                 matched with that day's purchases or the Section 104 pool. Contracts sold on the same day as the exercise are
                 matched under the 30-day rule as normal.
+            </p>
+            <p>
+                A <strong>cash-settled</strong> exercise is different: it is a disposal for the cash received (s144A(3),
+                CG12322), so it is matched like a sale, including under the 30-day rule.
             </p>
         </div>
 
@@ -197,6 +202,7 @@
     <FurtherReading>
         <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55535" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG55535</a> and <a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55536" class="link-styled" target="_blank" rel="noopener noreferrer">CG55536</a>: traded options</li>
         <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55590" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG55590</a> and <a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55600" class="link-styled" target="_blank" rel="noopener noreferrer">CG55600</a>: the grantor and the grantee</li>
+        <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg12321" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG12321</a> and <a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg12322" class="link-styled" target="_blank" rel="noopener noreferrer">CG12322</a>: cash-settled options (<a href="https://www.legislation.gov.uk/ukpga/1992/12/section/144A" class="link-styled" target="_blank" rel="noopener noreferrer">TCGA 1992 s144A</a>)</li>
         <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55415" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG55415</a> and <a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55416" class="link-styled" target="_blank" rel="noopener noreferrer">CG55416</a>: losses on options that are abandoned</li>
     </FurtherReading>
 </HowItWorksGuideLayout>

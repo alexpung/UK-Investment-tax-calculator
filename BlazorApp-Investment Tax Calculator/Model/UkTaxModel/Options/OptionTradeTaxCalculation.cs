@@ -125,6 +125,27 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         _unmatchedQtyByReason[tradeReason] = Math.Max(0, GetUnmatchedQty(tradeReason) - qty);
     }
 
+    /// <summary>
+    /// Split <paramref name="matchQty"/> contracts over the given trade reasons in proportion to their unmatched quantities.
+    /// The parts add up to exactly <paramref name="matchQty"/>: the last reason with unmatched contracts takes what is left,
+    /// so rounding (e.g. three thirds) cannot match more contracts than intended.
+    /// </summary>
+    public Dictionary<TradeReason, decimal> SplitUnmatchedQty(decimal matchQty, params TradeReason[] tradeReasons)
+    {
+        Dictionary<TradeReason, decimal> parts = tradeReasons.ToDictionary(reason => reason, _ => 0m);
+        decimal totalUnmatched = tradeReasons.Sum(GetUnmatchedQty);
+        if (totalUnmatched == 0 || matchQty == 0) return parts;
+        TradeReason lastReason = tradeReasons.Last(reason => GetUnmatchedQty(reason) > 0);
+        decimal allocated = 0;
+        foreach (TradeReason reason in tradeReasons.Where(reason => reason != lastReason))
+        {
+            parts[reason] = GetUnmatchedQty(reason) * matchQty / totalUnmatched;
+            allocated += parts[reason];
+        }
+        parts[lastReason] = matchQty - allocated;
+        return parts;
+    }
+
     public OptionTradeTaxCalculation(IEnumerable<OptionTrade> trades) : base(trades)
     {
         if (!trades.Any())
@@ -150,9 +171,10 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         string additionalInformation = string.Empty;
         WrappedMoney allowableCost = history.ValueChange * -1;
         // This match takes its share of each kind of contract still unmatched (sold, expired, exercised).
-        decimal orderedQty = GetUnmatchedQty(TradeReason.OrderedTrade) * matchQty / UnmatchedQty;
-        decimal expiredQty = GetUnmatchedQty(TradeReason.Expired) * matchQty / UnmatchedQty;
-        decimal exercisedQty = GetUnmatchedQty(TradeReason.OwnerExerciseOption) * matchQty / UnmatchedQty;
+        Dictionary<TradeReason, decimal> parts = SplitUnmatchedQty(matchQty, TradeReason.OrderedTrade, TradeReason.Expired, TradeReason.OwnerExerciseOption);
+        decimal orderedQty = parts[TradeReason.OrderedTrade];
+        decimal expiredQty = parts[TradeReason.Expired];
+        decimal exercisedQty = parts[TradeReason.OwnerExerciseOption];
         WrappedMoney disposalProceed = GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, orderedQty) +
             GetProportionedCostOrProceedForTradeReason(TradeReason.Expired, expiredQty);
 
