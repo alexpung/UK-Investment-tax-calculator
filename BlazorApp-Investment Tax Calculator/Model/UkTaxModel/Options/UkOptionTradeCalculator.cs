@@ -107,7 +107,7 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         WrappedMoney allowableCost = tradePairSorter.AcquisitionTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, matchQty);
         WrappedMoney disposalProceed = tradePairSorter.DisposalTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, matchQty);
         // If written an option and the position is held to next tax year, full disposal proceed is taxed and allowable cost can only be reclaimed when the trade is closed.
-        if (tradePairSorter.EarlierTrade.AcquisitionDisposal == TradeType.DISPOSAL && RefundIfNotInSameYear(tradePairSorter, allowableCost, "position closed"))
+        if (tradePairSorter.EarlierTrade.AcquisitionDisposal == TradeType.DISPOSAL && RefundIfNotInSameYear(tradePairSorter, allowableCost, "position closed", taxableStatus))
         {
             allowableCost = WrappedMoney.GetBaseCurrencyZero();
         }
@@ -192,7 +192,7 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         {
             WrappedMoney allowableCost = tradePairSorter.AcquisitionTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OptionAssigned, assignmentQty);
             WrappedMoney disposalProceed = tradePairSorter.DisposalTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, assignmentQty);
-            if (RefundIfNotInSameYear(tradePairSorter, allowableCost, "it get assigned"))
+            if (RefundIfNotInSameYear(tradePairSorter, allowableCost, "it get assigned", taxableStatus))
             {
                 allowableCost = WrappedMoney.GetBaseCurrencyZero();
             }
@@ -208,7 +208,7 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
                 $"Premium received {premiumReceived}, assignment cost {assignmentCost}", TradeReason.OptionAssigned);
             // The trade is as if not happened when an option is assigned, so in previous year you are assessed premiumReceived, so that is refunded,
             // but netPremiumReceived is added to the underlying trade
-            if (!RefundIfNotInSameYear(tradePairSorter, premiumReceived, "it get assigned"))
+            if (!RefundIfNotInSameYear(tradePairSorter, premiumReceived, "it get assigned", taxableStatus))
             {
                 tradePairSorter.EarlierTrade.RefundDisposalQty(assignmentQty);
             }
@@ -221,12 +221,15 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
 
     /// <summary>
     /// If a written option is closed in a later tax year, list the closing cost as a tax refund for the tax year the option was written.
-    /// Returns false if the option is closed in the same tax year or the user chose to deduct the closing cost in the tax year the option was written,
-    /// in which case the closing cost should be deducted normally.
+    /// Returns false if the option is closed in the same tax year, the user chose to deduct the closing cost in the tax year the option was written,
+    /// or the match is not taxable, in which case the closing cost should be deducted normally.
     /// Tax years are based on the taxable date, so trades during temporary non-residence count in the year of return.
     /// </summary>
-    private bool RefundIfNotInSameYear(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, WrappedMoney refundAmount, string closingDescription)
+    private bool RefundIfNotInSameYear(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, WrappedMoney refundAmount, string closingDescription,
+        TaxableStatus taxableStatus)
     {
+        // A premium that was never taxed, e.g. an option written while non-resident, has nothing to refund.
+        if (taxableStatus == TaxableStatus.NON_TAXABLE) return false;
         if (optionCalculationSetting?.DeductClosingCostInWrittenTaxYear is true) return false;
         int writtenTaxYear = taxYear.ToTaxYear(tradePairSorter.EarlierTrade.TaxableDate);
         int closingTaxYear = taxYear.ToTaxYear(tradePairSorter.LatterTrade.TaxableDate);

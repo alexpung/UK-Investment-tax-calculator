@@ -251,9 +251,11 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         if (ResidencyStatusAtTrade == ResidencyStatus.NonResident) return WrappedMoney.GetBaseCurrencyZero();
         if (AcquisitionDisposal == TradeType.DISPOSAL)
         {
+            // Use each non-taxable match's own proceeds. Spreading the total over the matched quantity would also take off proceeds that are
+            // already excluded, such as the premium of an assigned option (in _refundedDisposalProceed) or proceeds of other matches.
             WrappedMoney nonTaxableMatchProceeds = MatchHistory
                 .Where(m => m.IsTaxable == TaxableStatus.NON_TAXABLE)
-                .Sum(m => GetProportionedCostOrProceed(m.MatchDisposalQty));
+                .Sum(m => m.BaseCurrencyMatchDisposalProceed);
 
             return TotalCostOrProceed - _refundedDisposalProceed - nonTaxableMatchProceeds;
         }
