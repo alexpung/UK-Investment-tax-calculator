@@ -25,6 +25,11 @@ public record TradeMatch : ITextFilePrintable
     public required string AssetName { get; init; }
     public AssetCategoryType? AssetCategoryType => MatchedSellTrade?.AssetCategoryType ?? MatchedBuyTrade?.AssetCategoryType;
     public TaxableStatus IsTaxable { get; init; }
+    /// <summary>
+    /// False if this match is not a disposal for capital gains tax, so it does not count towards the number of disposals.
+    /// For example an option exercised or assigned with delivery of shares (TCGA 1992 s144(2) and (3)), whose premium is moved to the share trade.
+    /// </summary>
+    public bool IsDisposal { get; init; } = true;
 
     // Friendly text projections used for display and check-box list filtering in the matching details grid.
     public string AssetTypeDescription => AssetCategoryType?.GetDescription() ?? string.Empty;
