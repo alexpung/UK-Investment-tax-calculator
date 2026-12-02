@@ -13,44 +13,26 @@
             </p>
             <p>
                 An option can be traded, exercised, assigned and expire on the same day, and only part of a position can be
-                assigned. How the app matches these is explained under "Matching exercises and assignments" below.
+                assigned. How the app matches these is explained under "Sales, expiries and exercises on the same day" below.
             </p>
         </div>
 
         <div class="section">
             <h2 class="section-title">Writing (selling) an option</h2>
             <ul>
-                <li>Granting an option is a disposal of the option itself (CG55590).</li>
+                <li>Granting an option is a disposal of the option itself (TCGA 1992 s144(1), CG55590).</li>
                 <li>
                     The full premium, less the incidental costs of selling it, is taxed as a gain in the tax year the option
                     is written (CG55536). The app does this even if the position is still open.
                 </li>
-                <li>
-                    If you buy the option back, or it is assigned or cash settled, in the same tax year, the closing cost is
-                    deducted as normal.
-                </li>
-                <li>
-                    If you buy it back, or it is assigned with delivery of shares, in a <strong>later</strong> tax year, the
-                    closing cost is not deducted from the later year. Instead it is listed in the <strong>tax refund table</strong> on the
-                    <a href="CgtYearlyTaxSummaryPage" class="link-styled">CGT Yearly Summary</a> against the year the option
-                    was written. It is not a capital loss, so you claim it separately for that year. If you would rather
-                    deduct it directly in the year the option was written, for example because you had not yet filed that
-                    return, tick "Deduct closing cost of written options in the tax year the option was written" on the
-                    <a href="CalculatePage" class="link-styled">Calculate taxes</a> page.
-                </li>
-                <li>
-                    A <strong>cash-settled</strong> option assigned in a later tax year is different. The grant and the cash
-                    payment count as one disposal made when the option is exercised (TCGA 1992 s144A(2), CG12321). The
-                    premium taxed in the year written is listed in the refund table, and a separate disposal on the
-                    assignment date shows the premium as proceeds and the cash paid as the cost. A loss therefore falls in
-                    the year of assignment and is not carried back. This applies whether or not the "deduct closing cost"
-                    option is ticked; if it is ticked, the premium is removed from the year written instead of being listed
-                    as a refund.
-                </li>
-                <li>
-                    No refund is listed for an option written while non-resident, because its premium was not taxed.
-                </li>
                 <li>If a written option expires, you keep the premium and nothing is deducted from the disposal proceeds.</li>
+                <li>
+                    If you buy it back, or it is assigned, in the same tax year, the closing cost is deducted as normal.
+                </li>
+                <li>
+                    If that happens in a <strong>later</strong> tax year, the year it was written is adjusted instead. See
+                    "Refunds for written options closed in a later tax year" below.
+                </li>
             </ul>
         </div>
 
@@ -102,33 +84,181 @@
         </div>
 
         <div class="section">
-            <h2 class="section-title">Matching exercises and assignments</h2>
+            <h2 class="section-title">Refunds for written options closed in a later tax year</h2>
+            <p>
+                The premium of a written option is taxed in the year it is written, before you know how the option will end.
+                If it is closed in a later tax year, the law changes the result for the year it was written:
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th>How the option is closed</th><th>Effect on the year written</th><th>Effect on the later year</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Bought back</td>
+                            <td>The buyback cost is an allowable cost of granting the option (TCGA 1992 s148, CG55545), so the gain falls by that cost</td>
+                            <td>None</td>
+                        </tr>
+                        <tr>
+                            <td>Assigned with delivery of shares</td>
+                            <td>The grant becomes part of the share trade (s144(2)), so the premium is no longer taxed here</td>
+                            <td>The premium is added to the share sale proceeds (call) or deducted from the share cost (put)</td>
+                        </tr>
+                        <tr>
+                            <td>Assigned and cash settled</td>
+                            <td>The grant and the cash payment are one disposal made at exercise (s144A(2)). Tax charged on the premium "should be discharged" and repaid (CG12321, SAM110000+)</td>
+                            <td>A separate disposal on the assignment date: the premium is the proceeds and the cash paid is the cost, so a loss falls in this year</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                By default the app leaves the year written as you would have filed it, with the full premium taxed, and lists
+                the adjustment in the <strong>tax refund table</strong> on the
+                <a href="CgtYearlyTaxSummaryPage" class="link-styled">CGT Yearly Summary</a>. Each row shows the year written,
+                the year closed, the amount and the reason. It is not a capital loss and is not set against gains of the later
+                year. It reduces the gain of the year written, so you claim it for that year:
+            </p>
             <ul>
                 <li>
-                    <strong>One combined trade per day.</strong> As with shares, all of a day's trades in a series are combined.
-                    A closing trade can therefore mix contracts that were sold or bought back, expired, and exercised or
-                    assigned.
+                    If you are still within the time limit for amending that year's return (12 months after the 31 January
+                    filing deadline), amend the return.
                 </li>
                 <li>
-                    <strong>Each match gets the same mix.</strong> The combined trade is matched by the usual rules (same day,
-                    30 days, Section 104 pool). The app doesn't pick which contracts were exercised. Every match takes the same
-                    share of sold, expired and exercised contracts as the whole trade.
+                    Otherwise you can make a claim for overpayment relief within 4 years of the end of that tax year (Taxes
+                    Management Act 1970 Schedule 1AB). HMRC's procedures for repaying tax after a section 144 adjustment are
+                    in SAM110230.
+                </li>
+            </ul>
+            <p>
+                If you have not filed the return for the year written yet, tick "Deduct closing cost of written options in the
+                tax year the option was written" on the <a href="CalculatePage" class="link-styled">Calculate taxes</a> page.
+                The adjustment is then made directly in the year written and nothing is listed in the refund table. A
+                cash-settled loss still falls in the year of assignment, because that is when the law treats the disposal as
+                made.
+            </p>
+            <p>
+                No refund is listed for an option written while non-resident, because its premium was not taxed. For
+                temporary non-residence, both years are taken from the date the trade is taxed, which is the year you return
+                to the UK for trades made while away.
+            </p>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5 card-title">Worked example: a put written in one year and closed in the next</h2>
+                <p>
+                    On 1 March 2024 (tax year 2023/24) you write a put (strike £50, 100 shares) for a £1,000 premium. In
+                    April 2024 (tax year 2024/25) it is closed in one of three ways:
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr><th>Closed by</th><th>Default</th><th>"Deduct closing cost in the year written" ticked</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Buying it back for £400</td>
+                                <td>2023/24: £1,000 gain. Refund table: £400 for 2023/24</td>
+                                <td>2023/24: £600 gain</td>
+                            </tr>
+                            <tr>
+                                <td>Assignment: you buy 100 shares for £5,000</td>
+                                <td>2023/24: £1,000 gain. Refund table: £1,000 for 2023/24. The shares cost £4,000</td>
+                                <td>2023/24: nothing. The shares cost £4,000</td>
+                            </tr>
+                            <tr>
+                                <td>Cash settlement: you pay £2,500</td>
+                                <td>2023/24: £1,000 gain. Refund table: £1,000 for 2023/24. 2024/25: £1,500 loss</td>
+                                <td>2023/24: nothing. 2024/25: £1,500 loss</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="mb-0">
+                    Both columns give the same result once the refund is claimed. They differ only in whether the year written
+                    shows the figures as filed plus a refund, or the corrected figures.
+                </p>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">What counts as a disposal</h2>
+            <p>
+                The number of disposals on the CGT summaries counts each disposal once, as on the capital gains pages of the
+                tax return. A day's trades in one option series are combined first, so they count once however many trades
+                there were.
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th>What happened</th><th>Disposal?</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Selling an option you bought</td><td>Yes</td></tr>
+                        <tr><td>An option you bought expires (s144(4))</td><td>Yes</td></tr>
+                        <tr><td>You exercise a cash-settled option (s144A(3))</td><td>Yes</td></tr>
+                        <tr><td>You exercise an option settled by delivery of shares (s144(3))</td><td>No. The premium is part of the share trade, which is counted when the shares are sold</td></tr>
+                        <tr><td>Writing an option that is bought back or expires (s144(1))</td><td>Yes, once, in the year written</td></tr>
+                        <tr><td>An option you wrote is assigned with delivery of shares (s144(2))</td><td>No. The premium is part of the share trade</td></tr>
+                        <tr><td>An option you wrote is assigned and cash settled (s144A(2))</td><td>Yes, once. If settled in a later tax year, it counts in that year</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p>
+                A written option closed in a later tax year still counts in the year written while its premium is shown there
+                with a refund listed. With "deduct closing cost in the year written" ticked, an assigned option no longer counts
+                in the year written, because its premium is removed from that year.
+            </p>
+            <p>Residency (see <a href="HowItWorks/residency" class="link-styled">Residency status</a>) also decides what is counted:</p>
+            <ul>
+                <li>
+                    <strong>Non-resident:</strong> disposals made while non-resident are not taxable and are not counted. For a
+                    cash-settled option you wrote, what matters is your status when it is exercised, because that is when the
+                    disposal is made (s144A(2)).
                 </li>
                 <li>
-                    <strong>Exercised contracts move their cost.</strong> For options settled by delivery of shares, the cost
-                    matched to an exercised or assigned contract is moved to the share trade instead of giving a gain or loss on
-                    the option. Cash-settled contracts give a gain or loss on the option itself.
+                    <strong>Temporary non-resident:</strong> disposals made while away are counted and taxed in the tax year you
+                    return, unless the contracts were also bought or written during the same period away. Contracts bought
+                    while away and sold, exercised or expiring after you return are taxed as normal.
+                </li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title">Sales, expiries and exercises on the same day</h2>
+            <p>
+                On expiry day you might sell some contracts, let some expire and exercise the rest. As with shares, all of a
+                day's trades in one series are combined, so the closing trade is a mix of sold, expired and exercised (or, for
+                options you wrote, bought back, expired and assigned) contracts. The app matches it in proportion:
+            </p>
+            <ol>
+                <li>
+                    <strong>Match by quantity.</strong> The combined trade is matched by the usual rules: same-day purchases
+                    first, then purchases in the next 30 days, then the Section 104 pool.
+                </li>
+                <li>
+                    <strong>Each match gets the same mix.</strong> The app doesn't pick which contracts were exercised. A match
+                    that covers 2 of 4 contracts takes half of the sold, half of the expired and half of the exercised
+                    contracts. The parts always add up to the matched quantity.
+                </li>
+                <li>
+                    <strong>Each part is taxed its own way.</strong> The sold part gets its share of the sale proceeds less its
+                    share of the matched cost. The expired part has no proceeds, so its cost is a loss. For an exercise settled
+                    by delivery of shares, the matched cost goes to the share trade instead of giving a gain or loss. A
+                    cash-settled exercise is treated like a sale, with the cash as proceeds.
                 </li>
                 <li>
                     <strong>Time of day doesn't matter.</strong> An option bought on expiry day after the sale is matched the
                     same way as one bought before it.
                 </li>
-            </ul>
+            </ol>
         </div>
 
         <div class="card mb-4">
             <div class="card-body">
-                <h2 class="h5 card-title">Worked example: selling and exercising on expiry day</h2>
+                <h2 class="h5 card-title">Worked example: selling, expiring and exercising on expiry day</h2>
                 <p>
                     You hold 2 calls (strike £50, 100 shares each) in the Section 104 pool, bought for £200 (£100 each). On
                     expiry day, 20 September 2024:
@@ -141,31 +271,32 @@
                         <tbody>
                             <tr><td>09:30</td><td>Buy 2 calls</td><td class="text-end">£100 cost (£50 each)</td></tr>
                             <tr><td>11:00</td><td>Sell 1 call</td><td class="text-end">£120 proceeds</td></tr>
-                            <tr><td>16:20</td><td>Exercise 3 calls, buying 300 shares at £50</td><td class="text-end">£15,000 cost</td></tr>
+                            <tr><td>16:20</td><td>1 call expires</td><td class="text-end">nil</td></tr>
+                            <tr><td>16:20</td><td>Exercise 2 calls, buying 200 shares at £50</td><td class="text-end">£10,000 cost</td></tr>
                         </tbody>
                     </table>
                 </div>
                 <p>
-                    The closing trade is <strong>4 contracts: 1 sold and 3 exercised</strong>, so ¼ sold and ¾ exercised. The
-                    same-day purchase covers 2 of the 4 contracts and the pool covers the other 2. Each match is ¼ sold and ¾
-                    exercised:
+                    The closing trade is <strong>4 contracts: 1 sold, 1 expired and 2 exercised</strong>, so ¼ sold, ¼ expired
+                    and ½ exercised. The same-day purchase covers 2 of the 4 contracts and the pool covers the other 2, so each
+                    match is ½ contract sold, ½ contract expired and 1 contract exercised:
                 </p>
                 <div class="table-responsive">
                     <table class="table table-sm">
                         <thead>
-                            <tr><th>Match</th><th class="text-end">Contracts</th><th class="text-end">Sold part: gain on the option</th><th class="text-end">Exercised part: added to share cost</th></tr>
+                            <tr><th>Match</th><th class="text-end">Sold part</th><th class="text-end">Expired part</th><th class="text-end">Exercised part: added to share cost</th></tr>
                         </thead>
                         <tbody>
-                            <tr><td>Same day (2 at £50)</td><td class="text-end">2</td><td class="text-end">½ contract: £120 × ½ − £50 × ½ = £35</td><td class="text-end">1½ × £50 = £75</td></tr>
-                            <tr><td>Section 104 (2 at £100)</td><td class="text-end">2</td><td class="text-end">½ contract: £120 × ½ − £100 × ½ = £10</td><td class="text-end">1½ × £100 = £150</td></tr>
-                            <tr class="fw-bold"><td>Total</td><td class="text-end">4</td><td class="text-end">£45</td><td class="text-end">£225</td></tr>
+                            <tr><td>Same day (2 at £50)</td><td class="text-end">£120 × ½ − £50 × ½ = £35 gain</td><td class="text-end">£50 × ½ = £25 loss</td><td class="text-end">1 × £50 = £50</td></tr>
+                            <tr><td>Section 104 (2 at £100)</td><td class="text-end">£120 × ½ − £100 × ½ = £10 gain</td><td class="text-end">£100 × ½ = £50 loss</td><td class="text-end">1 × £100 = £100</td></tr>
+                            <tr class="fw-bold"><td>Total</td><td class="text-end">£45 gain</td><td class="text-end">£75 loss</td><td class="text-end">£150</td></tr>
                         </tbody>
                     </table>
                 </div>
                 <p class="mb-0">
-                    The option shows a £45 gain, and the 300 shares cost £15,225. Together they account for the £180 net spent
-                    on the options (£300 paid, £120 received): £225 − £45 = £180. The result is the same if the 2 calls were
-                    bought after the sale.
+                    The option shows a £30 loss (£45 − £75), and the 200 shares cost £10,150. Together they account for the £180
+                    net spent on the options (£300 paid, £120 received): £30 + £150 = £180. The result is the same if the 2
+                    calls were bought after the sale.
                 </p>
             </div>
         </div>
@@ -213,6 +344,9 @@
         <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55535" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG55535</a> and <a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55536" class="link-styled" target="_blank" rel="noopener noreferrer">CG55536</a>: traded options</li>
         <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55590" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG55590</a> and <a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55600" class="link-styled" target="_blank" rel="noopener noreferrer">CG55600</a>: the grantor and the grantee</li>
         <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg12321" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG12321</a> and <a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg12322" class="link-styled" target="_blank" rel="noopener noreferrer">CG12322</a>: cash-settled options (<a href="https://www.legislation.gov.uk/ukpga/1992/12/section/144A" class="link-styled" target="_blank" rel="noopener noreferrer">TCGA 1992 s144A</a>)</li>
+        <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55545" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG55545</a>: closing a written option by buying it back (<a href="https://www.legislation.gov.uk/ukpga/1992/12/section/148" class="link-styled" target="_blank" rel="noopener noreferrer">TCGA 1992 s148</a>)</li>
+        <li><a href="https://www.gov.uk/hmrc-internal-manuals/self-assessment-manual/sam110000" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC SAM110000+</a>: repayments, including <a href="https://www.gov.uk/hmrc-internal-manuals/self-assessment-manual/sam110230" class="link-styled" target="_blank" rel="noopener noreferrer">SAM110230</a> on section 144 adjustments</li>
+        <li><a href="https://www.legislation.gov.uk/ukpga/1992/12/section/144" class="link-styled" target="_blank" rel="noopener noreferrer">TCGA 1992 s144</a>: options settled by delivery and abandoned options</li>
         <li><a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55415" class="link-styled" target="_blank" rel="noopener noreferrer">HMRC CG55415</a> and <a href="https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg55416" class="link-styled" target="_blank" rel="noopener noreferrer">CG55416</a>: losses on options that are abandoned</li>
     </FurtherReading>
 </HowItWorksGuideLayout>
