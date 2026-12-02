@@ -30,13 +30,22 @@
                     deducted as normal.
                 </li>
                 <li>
-                    If that happens in a <strong>later</strong> tax year, the closing cost is not deducted from the later
-                    year. Instead it is listed in the <strong>tax refund table</strong> on the
+                    If you buy it back, or it is assigned with delivery of shares, in a <strong>later</strong> tax year, the
+                    closing cost is not deducted from the later year. Instead it is listed in the <strong>tax refund table</strong> on the
                     <a href="CgtYearlyTaxSummaryPage" class="link-styled">CGT Yearly Summary</a> against the year the option
                     was written. It is not a capital loss, so you claim it separately for that year. If you would rather
                     deduct it directly in the year the option was written, for example because you had not yet filed that
                     return, tick "Deduct closing cost of written options in the tax year the option was written" on the
                     <a href="CalculatePage" class="link-styled">Calculate taxes</a> page.
+                </li>
+                <li>
+                    A <strong>cash-settled</strong> option assigned in a later tax year is different. The grant and the cash
+                    payment count as one disposal made when the option is exercised (TCGA 1992 s144A(2), CG12321). The
+                    premium taxed in the year written is listed in the refund table, and a separate disposal on the
+                    assignment date shows the premium as proceeds and the cash paid as the cost. A loss therefore falls in
+                    the year of assignment and is not carried back. This applies whether or not the "deduct closing cost"
+                    option is ticked; if it is ticked, the premium is removed from the year written instead of being listed
+                    as a refund.
                 </li>
                 <li>
                     No refund is listed for an option written while non-resident, because its premium was not taxed.
@@ -81,8 +90,9 @@
                 the tax refund table, because it is now part of the share trade instead.
             </p>
             <p>
-                <strong>Cash-settled options</strong> (for example index options) have no share trade. The cash paid or
-                received on exercise or assignment is used as the option's own proceeds or cost.
+                <strong>Cash-settled options</strong> (for example index options) have no share trade. When you exercise one
+                you bought, the cash received is the proceeds of disposing of the option (s144A(3)). When one you wrote is
+                assigned, the cash paid is the cost of disposing of it, set against the premium (s144A(2)).
             </p>
             <div class="alert alert-info alert-custom" role="note">
                 When importing, every exercise or assignment must have a matching share trade or cash settlement on the same

@@ -128,16 +128,26 @@ public class UkTradeCalculatorOptionCashSettleTest
         OptionTradeTaxCalculation optionDisposalTrade = (OptionTradeTaxCalculation)result.Find(trade => trade is OptionTradeTaxCalculation { AcquisitionDisposal: TradeType.DISPOSAL })!;
         optionDisposalTrade!.TotalAllowableCost.ShouldBe(new WrappedMoney(allowableCost));
         optionDisposalTrade.TotalProceeds.ShouldBe(new WrappedMoney(19995));
+        List<OptionTradeTaxCalculation> cashSettlementDisposals = [.. result.OfType<OptionTradeTaxCalculation>()
+            .Where(trade => trade.AcquisitionDisposal == TradeType.DISPOSAL && trade != optionDisposalTrade)];
         if (refunded)
         {
+            // Written in 2021/22 and cash settled in 2022/23: the premium taxed in 2021/22 is refunded, and the premium less the
+            // cash paid is a loss in 2022/23 (TCGA 1992 s144A(2)).
             optionDisposalTrade.TaxRepayList.Count.ShouldBe(1);
-            optionDisposalTrade.TaxRepayList[0].RefundAmount.ShouldBe(new WrappedMoney(30000));
+            optionDisposalTrade.TaxRepayList[0].RefundAmount.ShouldBe(new WrappedMoney(19995));
             optionDisposalTrade.TaxRepayList[0].ClosingTaxYear.ShouldBe(2022);
             optionDisposalTrade.TaxRepayList[0].WrittenTaxYear.ShouldBe(2021);
+            OptionTradeTaxCalculation settlement = cashSettlementDisposals.ShouldHaveSingleItem();
+            settlement.Date.ShouldBe(DateTime.Parse("25-Jan-23 16:00:00", CultureInfo.InvariantCulture));
+            settlement.TotalProceeds.ShouldBe(new WrappedMoney(19995));
+            settlement.TotalAllowableCost.ShouldBe(new WrappedMoney(30000));
+            settlement.Gain.ShouldBe(new WrappedMoney(-10005));
         }
         else
         {
             optionDisposalTrade.TaxRepayList.Count.ShouldBe(0);
+            cashSettlementDisposals.ShouldBeEmpty();
         }
     }
 
@@ -248,11 +258,16 @@ public class UkTradeCalculatorOptionCashSettleTest
         optionDisposalTrade.TaxRepayList.Count.ShouldBe(3);
         optionDisposalTrade.TaxRepayList[0].RefundAmount.ShouldBe(new WrappedMoney(10000 + 25));
         optionDisposalTrade.TaxRepayList[0].ClosingTaxYear.ShouldBe(2022);
-        optionDisposalTrade.TaxRepayList[1].RefundAmount.ShouldBe(new WrappedMoney(90000));
+        optionDisposalTrade.TaxRepayList[1].RefundAmount.ShouldBe(new WrappedMoney(19997 * 3)); // premium of the 3 cash-settled contracts
         optionDisposalTrade.TaxRepayList[1].ClosingTaxYear.ShouldBe(2022);
         optionDisposalTrade.TaxRepayList[2].RefundAmount.ShouldBe(new WrappedMoney(30000 + 20));
         optionDisposalTrade.TaxRepayList[2].ClosingTaxYear.ShouldBe(2022);
         optionDisposalTrade.TaxRepayList.ShouldAllBe(taxRepay => taxRepay.WrittenTaxYear == 2021);
+        // The 3 cash-settled contracts are taxed when settled in 2022/23: premium 3 x 19997 less the 90000 paid.
+        OptionTradeTaxCalculation settlement = result.OfType<OptionTradeTaxCalculation>()
+            .Single(trade => trade.AcquisitionDisposal == TradeType.DISPOSAL && trade != optionDisposalTrade);
+        settlement.TotalProceeds.ShouldBe(new WrappedMoney(19997 * 3));
+        settlement.TotalAllowableCost.ShouldBe(new WrappedMoney(90000));
     }
 
     [Fact]

@@ -204,4 +204,35 @@ public class OptionResidencyTest
         summary.SetResult(result);
         summary.GetTotalGain([2023]).ShouldBe(new WrappedMoney(200));
     }
+
+    /// <summary>
+    /// A cash-settled put written for £300 in 2023/24 and assigned in 2024/25 with £800 paid. Under TCGA 1992 s144A(2) the grant and the
+    /// payment are one disposal made at exercise, so its taxability follows residency at exercise: written while resident and assigned
+    /// while non-resident is not taxable (premium refunded to 2023/24); written while non-resident and assigned while resident is a
+    /// £500 allowable loss in 2024/25.
+    /// </summary>
+    [Theory]
+    [InlineData("2024-04-06", "2027-04-05", 300, 0)]
+    [InlineData("2023-04-06", "2024-04-05", 0, -500)]
+    public void CashSettledPutAssignedAcrossResidencyChange(string nonResidentStart, string nonResidentEnd, decimal expectedRefund, decimal expectedLossIn2024)
+    {
+        ResidencyStatusRecord residency = Residency(nonResidentStart, nonResidentEnd, ResidencyStatus.NonResident);
+        CashSettlement settlement = new()
+        {
+            AssetName = Put,
+            Date = DateTime.Parse("19-Apr-24 16:20:00", CultureInfo.InvariantCulture),
+            Description = "Option Cash Settlement for: Assignment",
+            TradeReason = TradeReason.OptionAssigned,
+            Amount = new DescribedMoney(-800, "GBP", 1)
+        };
+        List<ITradeTaxCalculation> result = TradeCalculationHelper.CalculateTrades(
+            [PutTrade("01-Mar-24 10:00:00", TradeType.DISPOSAL, TradeReason.OrderedTrade, 300),
+             PutTrade("19-Apr-24 16:20:00", TradeType.ACQUISITION, TradeReason.OptionAssigned, 0), settlement], out _, residency);
+
+        result.OfType<OptionTradeTaxCalculation>().SelectMany(trade => trade.TaxRepayList).Sum(refund => refund.RefundAmount.Amount).ShouldBe(expectedRefund);
+        TradeCalculationResult summary = new(new UKTaxYear(), residency);
+        summary.SetResult(result);
+        summary.GetTotalLoss([2024]).ShouldBe(new WrappedMoney(expectedLossIn2024));
+        summary.GetTotalGain([2024]).ShouldBe(WrappedMoney.GetBaseCurrencyZero());
+    }
 }

@@ -16,13 +16,20 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
     /// </summary>
     private List<CorporateAction> OptionRelevantCorporateActions => [.. tradeList.CorporateActions.Where(ca => ca.AppliesToAssetCategoryType is AssetCategoryType.OPTION)];
 
+    /// <summary>
+    /// Disposals created when a written cash-settled option is assigned in a different tax year from the one it was written in,
+    /// or with a different residency status (see <see cref="MatchAssignedOption"/>).
+    /// </summary>
+    private readonly List<OptionTradeTaxCalculation> _cashSettlementDisposals = [];
+
     public List<ITradeTaxCalculation> CalculateTax()
     {
         ClearPreviousRollovers();
+        _cashSettlementDisposals.Clear();
         List<OptionTradeTaxCalculation> tradeTaxCalculations = [.. tradeTaxCalculationFactory.GroupOptionTrade(tradeList.OptionTrades)];
         GroupedTradeContainer<OptionTradeTaxCalculation> _tradeContainer = new(tradeTaxCalculations, OptionRelevantCorporateActions, shareIdentityRegistry);
         UkMatchingRules.ApplyUkTaxRuleSequence(MatchTrade, _tradeContainer, section104Pools);
-        return [.. tradeTaxCalculations.Cast<ITradeTaxCalculation>()];
+        return [.. tradeTaxCalculations.Cast<ITradeTaxCalculation>(), .. _cashSettlementDisposals];
     }
 
     /// <summary>
@@ -213,13 +220,7 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         TradeMatch tradeMatch;
         if (tradePairSorter.LatterTrade.SettlementMethod is SettlementMethods.CASH)
         {
-            WrappedMoney allowableCost = tradePairSorter.AcquisitionTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OptionAssigned, assignmentQty);
-            WrappedMoney disposalProceed = tradePairSorter.DisposalTrade.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, assignmentQty);
-            if (RefundIfNotInSameYear(tradePairSorter, allowableCost, "it get assigned", taxableStatus))
-            {
-                allowableCost = WrappedMoney.GetBaseCurrencyZero();
-            }
-            tradeMatch = CreateTradeMatch(tradePairSorter, assignmentQty, allowableCost, disposalProceed, $"{assignmentQty:F2} option is cash settled.", taxMatchType, taxableStatus);
+            tradeMatch = MatchCashSettledAssignment(tradePairSorter, taxMatchType, assignmentQty, taxableStatus);
         }
         else if (tradePairSorter.LatterTrade.SettlementMethod is SettlementMethods.DELIVERY)
         {
@@ -240,6 +241,102 @@ public class UkOptionTradeCalculator(UkSection104Pools section104Pools, ITradeAn
         }
         else throw new InvalidDataException($"Unexpected settlement method {tradePairSorter.LatterTrade.SettlementMethod}");
         AssignTradeMatch(tradePairSorter, assignmentQty, tradeMatch, tradeMatch);
+    }
+
+    /// <summary>
+    /// A written cash-settled option is assigned. Under TCGA 1992 s144A(2) the grant and the cash payment are a single disposal made when
+    /// the option is exercised: the premium is the consideration and the cash paid is an incidental cost (HMRC CG12321).
+    /// If that falls in the same tax year as the grant, with the same taxability, the result is recorded on the written option as before.
+    /// Otherwise the premium is taken out of the year written (listed as a refund if it was taxed there, or removed directly when
+    /// "deduct closing cost in the tax year written" is selected), and a separate disposal on the assignment date records the premium
+    /// less the cash paid, so a loss is not carried back to the year written.
+    /// </summary>
+    private TradeMatch MatchCashSettledAssignment(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, TaxMatchType taxMatchType, decimal assignmentQty,
+        TaxableStatus taxableStatus)
+    {
+        OptionTradeTaxCalculation written = tradePairSorter.DisposalTrade;
+        OptionTradeTaxCalculation assignment = tradePairSorter.AcquisitionTrade;
+        WrappedMoney cashPaid = assignment.GetProportionedCostOrProceedForTradeReason(TradeReason.OptionAssigned, assignmentQty);
+        WrappedMoney premium = written.GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, assignmentQty);
+        int writtenTaxYear = taxYear.ToTaxYear(written.TaxableDate);
+        int assignedTaxYear = taxYear.ToTaxYear(assignment.TaxableDate);
+        TaxableStatus assignedTaxableStatus = assignment.ResidencyStatusAtTrade switch
+        {
+            ResidencyStatus.NonResident => TaxableStatus.NON_TAXABLE,
+            ResidencyStatus.TemporaryNonResident when written.ResidencyStatusAtTrade is ResidencyStatus.TemporaryNonResident => TaxableStatus.NON_TAXABLE,
+            _ => TaxableStatus.TAXABLE,
+        };
+        if (writtenTaxYear == assignedTaxYear && taxableStatus == assignedTaxableStatus)
+        {
+            return CreateTradeMatch(tradePairSorter, assignmentQty, cashPaid, premium, $"{assignmentQty:F2} option is cash settled.", taxMatchType, taxableStatus);
+        }
+
+        if (taxableStatus == TaxableStatus.TAXABLE && writtenTaxYear != assignedTaxYear && optionCalculationSetting?.DeductClosingCostInWrittenTaxYear is not true)
+        {
+            written.TaxRepayList.Add(new TaxRepay(
+                WrittenTaxYear: writtenTaxYear,
+                ClosingTaxYear: assignedTaxYear,
+                RefundAmount: premium,
+                Reason: $"Sold option {written.AssetName} with ID:{written.Id} on {written.Date:d} and it was cash settled in a later tax year with trade ID:{assignment.Id}. " +
+                    $"The premium is taxed with the cash settlement instead (TCGA 1992 s144A(2))"));
+        }
+        else
+        {
+            written.RefundDisposalQty(assignmentQty);
+        }
+        _cashSettlementDisposals.Add(CreateCashSettlementDisposal(tradePairSorter, taxMatchType, assignmentQty, premium, cashPaid, assignedTaxableStatus));
+        return CreateTradeMatch(tradePairSorter, assignmentQty, WrappedMoney.GetBaseCurrencyZero(), WrappedMoney.GetBaseCurrencyZero(),
+            $"{assignmentQty:F2} option is cash settled on {assignment.Date:d}. The premium and the cash paid are taxed on that date as a separate disposal.",
+            taxMatchType, taxableStatus);
+    }
+
+    /// <summary>
+    /// The disposal made when a written cash-settled option is assigned: the premium is the consideration and the cash paid is the cost.
+    /// </summary>
+    private static OptionTradeTaxCalculation CreateCashSettlementDisposal(TradePairSorter<OptionTradeTaxCalculation> tradePairSorter, TaxMatchType taxMatchType,
+        decimal assignmentQty, WrappedMoney premium, WrappedMoney cashPaid, TaxableStatus taxableStatus)
+    {
+        OptionTradeTaxCalculation written = tradePairSorter.DisposalTrade;
+        OptionTradeTaxCalculation assignment = tradePairSorter.AcquisitionTrade;
+        OptionTrade assignmentTrade = assignment.TradeList.OfType<OptionTrade>().First(trade => trade.TradeReason == TradeReason.OptionAssigned);
+        OptionTrade settlementTrade = new()
+        {
+            AssetName = assignmentTrade.AssetName,
+            Date = assignmentTrade.Date,
+            Underlying = assignmentTrade.Underlying,
+            StrikePrice = assignmentTrade.StrikePrice,
+            ExpiryDate = assignmentTrade.ExpiryDate,
+            PUTCALL = assignmentTrade.PUTCALL,
+            Multiplier = assignmentTrade.Multiplier,
+            SettlementMethod = SettlementMethods.CASH,
+            AcquisitionDisposal = TradeType.DISPOSAL,
+            TradeReason = TradeReason.OptionAssigned,
+            Quantity = assignmentQty,
+            GrossProceed = new DescribedMoney(premium.Amount, WrappedMoney.BaseCurrency, 1, "Premium received"),
+            Description = $"Cash settlement of {assignmentQty:0.##} option(s) written on {written.Date:d}: the premium is the consideration and the " +
+                $"{cashPaid} paid is an incidental cost (TCGA 1992 s144A(2))",
+        };
+        OptionTradeTaxCalculation disposal = new([settlementTrade])
+        {
+            ResidencyStatusAtTrade = assignment.ResidencyStatusAtTrade,
+            TaxableDate = assignment.TaxableDate,
+        };
+        disposal.MatchHistory.Add(new TradeMatch
+        {
+            Date = DateOnly.FromDateTime(settlementTrade.Date),
+            AssetName = settlementTrade.AssetName,
+            TradeMatchType = taxMatchType,
+            MatchAcquisitionQty = assignmentQty,
+            MatchDisposalQty = assignmentQty,
+            BaseCurrencyMatchAllowableCost = cashPaid,
+            BaseCurrencyMatchDisposalProceed = premium,
+            MatchedBuyTrade = assignment,
+            MatchedSellTrade = disposal,
+            AdditionalInformation = $"Option written on {written.Date:d} (ID:{written.Id}) and cash settled. Premium {premium}, cash paid {cashPaid}.",
+            IsTaxable = taxableStatus
+        });
+        disposal.MatchQty(assignmentQty);
+        return disposal;
     }
 
     /// <summary>
