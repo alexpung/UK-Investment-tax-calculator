@@ -32,8 +32,9 @@ public class JsonParseController(AssetTypeToLoadSetting assetTypeToLoadSetting, 
     /// <summary>
     /// Earlier versions renamed a future trade in a short position to "Short &lt;contract&gt;" when calculating, and a session exported
     /// after calculating kept that name, which split the trades of one contract into two assets on the next calculation.
-    /// The short position is now worked out on every calculation, so restore the contract name. No contract symbol starts with
-    /// the prefix, which has a space in it, so only names given by the old calculation are changed.
+    /// The short position is now worked out on every calculation, so restore the contract name. A contract name cannot start with
+    /// the prefix (broker symbols have no space, and the manual entry form and calculation refuse such names), so only names given
+    /// by the old calculation are changed.
     /// </summary>
     private static void RemoveShortPositionPrefixFromFutureNames(IEnumerable<FutureContractTrade> trades)
     {

@@ -16,6 +16,17 @@ public record FutureContractTrade : Trade, ISplittableToLongAndShort<FutureContr
     public const string ShortPositionPrefix = "Short ";
 
     /// <summary>
+    /// A contract name starting with <see cref="ShortPositionPrefix"/> (in any letter case) is not allowed: it would be shown the same
+    /// as, and share a Section 104 pool with, the short position of the contract named without the prefix.
+    /// </summary>
+    public static bool HasReservedShortPositionPrefix(string contractName) =>
+        contractName.Trim().StartsWith(ShortPositionPrefix, StringComparison.OrdinalIgnoreCase);
+
+    public static string ReservedShortPositionPrefixMessage(string contractName) =>
+        $"Future contract name \"{contractName.Trim()}\" cannot start with \"{ShortPositionPrefix.Trim()}\". " +
+        $"Short positions are worked out from your buys and sells: enter the contract name and choose Sell (short) instead.";
+
+    /// <summary>
     /// Whether the trade opens or closes a long or short position. Set by the calculation (on its own copy of the trade)
     /// from the running position, so a trade as imported or entered by hand does not have a meaningful value here.
     /// </summary>

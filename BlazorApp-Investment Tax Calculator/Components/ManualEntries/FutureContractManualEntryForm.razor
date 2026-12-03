@@ -212,6 +212,12 @@
             return false;
         }
 
+        if (FutureContractTrade.HasReservedShortPositionPrefix(_assetName))
+        {
+            ToastService.ShowError(FutureContractTrade.ReservedShortPositionPrefixMessage(_assetName));
+            return false;
+        }
+
         if (_quantity <= 0)
         {
             ToastService.ShowError("Quantity must be greater than 0.");
