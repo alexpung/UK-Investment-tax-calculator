@@ -293,7 +293,7 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         matchHeaderRow.Cells[1].AddParagraph("Taxable?");
         matchHeaderRow.Cells[2].AddParagraph("Quantity");
         matchHeaderRow.Cells[3].AddParagraph("Acquisition Date");
-        matchHeaderRow.Cells[4].AddParagraph("Disposal Proceeed");
+        matchHeaderRow.Cells[4].AddParagraph("Disposal Proceed");
         if (disposal is FutureTradeTaxCalculation)
             matchHeaderRow.Cells[5].AddParagraph("Allowable Cost");
         else

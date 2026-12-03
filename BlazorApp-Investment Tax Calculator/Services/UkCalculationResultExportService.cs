@@ -17,8 +17,10 @@ public class UkCalculationResultExportService(ITaxYear taxYear, TradeCalculation
         foreach (int year in yearsToExport.OrderByDescending(i => i))
         {
             output.Append(WriteTaxYearSummary(year));
+            // Use the taxable date, so a disposal made during temporary non-residence is listed in the year of return,
+            // the same year its gain is counted in by the summary above.
             IEnumerable<ITradeTaxCalculation> yearFilteredTradeCalculations = tradeCalculationResult
-                .CalculatedTrade.Where(i => taxYear.ToTaxYear(i.Date) == year && i.AcquisitionDisposal == TradeType.DISPOSAL)
+                .CalculatedTrade.Where(i => taxYear.ToTaxYear(i.TaxableDate) == year && i.AcquisitionDisposal == TradeType.DISPOSAL)
                 .OrderBy(i => i.Date);
             output.AppendLine();
             output.Append(WriteDisposalDetails(yearFilteredTradeCalculations));
@@ -30,7 +32,7 @@ public class UkCalculationResultExportService(ITaxYear taxYear, TradeCalculation
 
     public string PrintToTextFile()
     {
-        IEnumerable<int> taxYears = tradeCalculationResult.CalculatedTrade.Select(calculation => taxYear.ToTaxYear(calculation.Date)).Distinct().OrderByDescending(i => i);
+        IEnumerable<int> taxYears = tradeCalculationResult.CalculatedTrade.Select(calculation => taxYear.ToTaxYear(calculation.TaxableDate)).Distinct().OrderByDescending(i => i);
         return PrintToTextFile(taxYears);
     }
 
