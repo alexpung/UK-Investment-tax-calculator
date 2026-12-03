@@ -10,12 +10,23 @@ public class FutureTradeTaxCalculation : TradeTaxCalculation
 {
     public override TradeType AcquisitionDisposal => PositionType is PositionType.OPENLONG or PositionType.OPENSHORT ? TradeType.ACQUISITION : TradeType.DISPOSAL;
     public PositionType PositionType => ((FutureContractTrade)TradeList[0]).PositionType;
+    public bool IsShortPosition => ((FutureContractTrade)TradeList[0]).IsShortPosition;
+    /// <summary>
+    /// The contract name without the short position prefix that <see cref="TradeTaxCalculation.AssetName"/> has for a short position.
+    /// </summary>
+    public string ContractName => TradeList[0].CanonicalAssetName;
     public WrappedMoney TotalContractValue { get; private set; }
     public decimal ContractFxRate { get; private init; }
     public WrappedMoney UnmatchedContractValue { get; private set; }
     public WrappedMoney GetProportionedContractValue(decimal qty) => TotalContractValue * qty / TotalQty;
     public FutureTradeTaxCalculation(IEnumerable<FutureContractTrade> trades) : base(trades)
     {
+        if (trades.Any(trade => trade.IsShortPosition != IsShortPosition))
+        {
+            throw new ArgumentException("Long and short position trades cannot be grouped in the same FutureTradeTaxCalculation");
+        }
+        // A short position is a separate asset with its own Section 104 pool, named and shown as "Short <contract>"
+        AssetName = ((FutureContractTrade)TradeList[0]).PositionAssetName;
         TotalContractValue = trades.Sum(trade => trade.ContractValue.Amount);
         ContractFxRate = trades.First().ContractValue.FxRate;
         UnmatchedContractValue = TotalContractValue;

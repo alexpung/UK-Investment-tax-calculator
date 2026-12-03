@@ -84,14 +84,14 @@ public class AllTradesListInYearSection(TradeCalculationResult tradeCalculationR
                 {
                     subrow.Cells[0].AddParagraph($"{trade.Id}.{subId}");
                     subrow.Cells[1].AddParagraph(subTrade.Date.ToString());
-                    subrow.Cells[2].AddParagraph(subTrade.AssetName);
+                    subrow.Cells[2].AddParagraph(subTrade is FutureContractTrade futureSubTrade ? futureSubTrade.PositionAssetName : subTrade.AssetName);
                     subrow.Cells[3].AddParagraph(subTrade.AssetType.GetDescription());
                     subrow.Cells[4].AddParagraph(subTrade.AcquisitionDisposal.GetDescription());
                     subrow.Cells[5].AddParagraph(subTrade.Quantity.ToString("F2"));
                     subrow.Cells[6].AddParagraph(subTrade.NetProceed.ToString());
-                    if (trade is FutureContractTrade futureSubtrade)
+                    if (subTrade is FutureContractTrade futureSubtrade)
                     {
-                        subrow.Cells[7].AddParagraph(futureSubtrade.ContractValue.ToString());
+                        subrow.Cells[7].AddParagraph(futureSubtrade.ContractValue.Amount.ToString());
                     }
                     subId++;
                 }

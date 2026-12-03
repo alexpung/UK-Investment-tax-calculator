@@ -1,0 +1,57 @@
+<FlexQueryResponse queryName="Tax" type="AF">
+<FlexStatements count="1">
+<FlexStatement accountId="TestAccount" fromDate="01-Jan-24" toDate="31-Dec-24" period="Last365CalendarDays" whenGenerated="01-Jan-25 00:00:00">
+<Trades>
+<!--
+  Scenario 1 (ESZ4, USD): a single sell order flips a long position to short.
+  Buy 3, then sell 5 (closes the 3 long and opens 2 short in one order), then buy 2 more than 30 days later to close the short.
+-->
+<Order currency="USD" fxRateToBase="0.80" assetCategory="FUT" symbol="ESZ4" isin="US0000ESZ4" description="ES 20DEC24" dateTime="02-Jan-24 10:00:00" quantity="3" proceeds="-750000" taxes="0" ibCommission="-6" ibCommissionCurrency="USD" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="USD" fxRateToBase="0.78" assetCategory="FUT" symbol="ESZ4" isin="US0000ESZ4" description="ES 20DEC24" dateTime="15-Jan-24 14:00:00" quantity="-5" proceeds="1300000" taxes="0" ibCommission="-10" ibCommissionCurrency="USD" buySell="SELL" levelOfDetail="ORDER"/>
+<Order currency="USD" fxRateToBase="0.79" assetCategory="FUT" symbol="ESZ4" isin="US0000ESZ4" description="ES 20DEC24" dateTime="05-Mar-24 15:00:00" quantity="2" proceeds="-500000" taxes="0" ibCommission="-4" ibCommissionCurrency="USD" buySell="BUY" levelOfDetail="ORDER"/>
+
+<!--
+  Scenario 2 (NKZ4, JPY): short position closed and reopened within 30 days (bed and breakfast on the short side), at a loss,
+  while the original short stays in the Section 104 pool until it is closed at a gain months later.
+-->
+<Order currency="JPY" fxRateToBase="0.0054" assetCategory="FUT" symbol="NKZ4" isin="JP0000NKZ4" description="NK 13DEC24" dateTime="01-Feb-24 09:00:00" quantity="-2" proceeds="20000000" taxes="0" ibCommission="-1000" ibCommissionCurrency="JPY" buySell="SELL" levelOfDetail="ORDER"/>
+<Order currency="JPY" fxRateToBase="0.0053" assetCategory="FUT" symbol="NKZ4" isin="JP0000NKZ4" description="NK 13DEC24" dateTime="10-Feb-24 09:00:00" quantity="2" proceeds="-21000000" taxes="0" ibCommission="-1000" ibCommissionCurrency="JPY" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="JPY" fxRateToBase="0.0052" assetCategory="FUT" symbol="NKZ4" isin="JP0000NKZ4" description="NK 13DEC24" dateTime="20-Feb-24 09:00:00" quantity="-2" proceeds="20600000" taxes="0" ibCommission="-1000" ibCommissionCurrency="JPY" buySell="SELL" levelOfDetail="ORDER"/>
+<Order currency="JPY" fxRateToBase="0.0050" assetCategory="FUT" symbol="NKZ4" isin="JP0000NKZ4" description="NK 13DEC24" dateTime="01-May-24 09:00:00" quantity="2" proceeds="-19000000" taxes="0" ibCommission="-1000" ibCommissionCurrency="JPY" buySell="BUY" levelOfDetail="ORDER"/>
+
+<!--
+  Scenario 3 (FDAXH4, EUR): the position flips twice on the same day.
+  Long 4, then on 11-Mar sell 5 (close 4 long, open 1 short) and later buy 2 (close 1 short, open 1 long).
+  Same day matching applies separately to the long and the short asset; the rest of the long close is matched with Section 104.
+-->
+<Order currency="EUR" fxRateToBase="0.86" assetCategory="FUT" symbol="FDAXH4" isin="DE000FDAXH4" description="DAX 15MAR24" dateTime="04-Mar-24 09:00:00" quantity="4" proceeds="-400000" taxes="0" ibCommission="-8" ibCommissionCurrency="EUR" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="EUR" fxRateToBase="0.85" assetCategory="FUT" symbol="FDAXH4" isin="DE000FDAXH4" description="DAX 15MAR24" dateTime="11-Mar-24 10:00:00" quantity="-5" proceeds="525000" taxes="0" ibCommission="-10" ibCommissionCurrency="EUR" buySell="SELL" levelOfDetail="ORDER"/>
+<Order currency="EUR" fxRateToBase="0.85" assetCategory="FUT" symbol="FDAXH4" isin="DE000FDAXH4" description="DAX 15MAR24" dateTime="11-Mar-24 15:00:00" quantity="2" proceeds="-208000" taxes="0" ibCommission="-4" ibCommissionCurrency="EUR" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="EUR" fxRateToBase="0.84" assetCategory="FUT" symbol="FDAXH4" isin="DE000FDAXH4" description="DAX 15MAR24" dateTime="25-Apr-24 11:00:00" quantity="-1" proceeds="98000" taxes="0" ibCommission="-2" ibCommissionCurrency="EUR" buySell="SELL" levelOfDetail="ORDER"/>
+
+<!--
+  Scenario 4 (ZH4, GBP): two orders on the same day are combined into one acquisition, then a partial close is matched
+  with a repurchase 3 days later (bed and breakfast) and the remainder is closed from the Section 104 pool.
+  The EXECUTION row below repeats the first order's fill and must not be counted again.
+-->
+<Order currency="GBP" fxRateToBase="1" assetCategory="FUT" symbol="ZH4" isin="GB0000ZH4" description="Z 15MAR24" dateTime="08-Jan-24 09:00:00" quantity="2" proceeds="-150000" taxes="0" ibCommission="-3" ibCommissionCurrency="GBP" buySell="BUY" levelOfDetail="ORDER"/>
+<Trade currency="GBP" fxRateToBase="1" assetCategory="FUT" symbol="ZH4" isin="GB0000ZH4" description="Z 15MAR24" dateTime="08-Jan-24 09:00:00" quantity="2" proceeds="-150000" taxes="0" ibCommission="-3" ibCommissionCurrency="GBP" buySell="BUY" levelOfDetail="EXECUTION"/>
+<Order currency="GBP" fxRateToBase="1" assetCategory="FUT" symbol="ZH4" isin="GB0000ZH4" description="Z 15MAR24" dateTime="08-Jan-24 14:00:00" quantity="1" proceeds="-76500" taxes="0" ibCommission="-1.5" ibCommissionCurrency="GBP" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="GBP" fxRateToBase="1" assetCategory="FUT" symbol="ZH4" isin="GB0000ZH4" description="Z 15MAR24" dateTime="12-Feb-24 10:00:00" quantity="-1" proceeds="77000" taxes="0" ibCommission="-1.5" ibCommissionCurrency="GBP" buySell="SELL" levelOfDetail="ORDER"/>
+<Order currency="GBP" fxRateToBase="1" assetCategory="FUT" symbol="ZH4" isin="GB0000ZH4" description="Z 15MAR24" dateTime="15-Feb-24 10:00:00" quantity="1" proceeds="-76000" taxes="0" ibCommission="-1.5" ibCommissionCurrency="GBP" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="GBP" fxRateToBase="1" assetCategory="FUT" symbol="ZH4" isin="GB0000ZH4" description="Z 15MAR24" dateTime="20-Mar-24 10:00:00" quantity="-3" proceeds="228000" taxes="0" ibCommission="-4.5" ibCommissionCurrency="GBP" buySell="SELL" levelOfDetail="ORDER"/>
+
+<!--
+  Scenario 5 (GCJ4, USD): pooled long position closed in three parts across the 2023/24 and 2024/25 tax years.
+  The 25-Apr repurchase is within 30 days of both the 03-Apr and the 10-Apr disposals; the earlier disposal takes it first.
+-->
+<Order currency="USD" fxRateToBase="0.79" assetCategory="FUT" symbol="GCJ4" isin="US0000GCJ4" description="GC 26APR24" dateTime="10-Jan-24 10:00:00" quantity="3" proceeds="-600000" taxes="0" ibCommission="-7.5" ibCommissionCurrency="USD" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="USD" fxRateToBase="0.78" assetCategory="FUT" symbol="GCJ4" isin="US0000GCJ4" description="GC 26APR24" dateTime="20-Feb-24 10:00:00" quantity="2" proceeds="-420000" taxes="0" ibCommission="-5" ibCommissionCurrency="USD" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="USD" fxRateToBase="0.80" assetCategory="FUT" symbol="GCJ4" isin="US0000GCJ4" description="GC 26APR24" dateTime="03-Apr-24 10:00:00" quantity="-2" proceeds="430000" taxes="0" ibCommission="-5" ibCommissionCurrency="USD" buySell="SELL" levelOfDetail="ORDER"/>
+<Order currency="USD" fxRateToBase="0.80" assetCategory="FUT" symbol="GCJ4" isin="US0000GCJ4" description="GC 26APR24" dateTime="10-Apr-24 10:00:00" quantity="-2" proceeds="400000" taxes="0" ibCommission="-5" ibCommissionCurrency="USD" buySell="SELL" levelOfDetail="ORDER"/>
+<Order currency="USD" fxRateToBase="0.81" assetCategory="FUT" symbol="GCJ4" isin="US0000GCJ4" description="GC 26APR24" dateTime="25-Apr-24 10:00:00" quantity="1" proceeds="-198000" taxes="0" ibCommission="-2.5" ibCommissionCurrency="USD" buySell="BUY" levelOfDetail="ORDER"/>
+<Order currency="USD" fxRateToBase="0.78" assetCategory="FUT" symbol="GCJ4" isin="US0000GCJ4" description="GC 26APR24" dateTime="15-Aug-24 10:00:00" quantity="-2" proceeds="460000" taxes="0" ibCommission="-5" ibCommissionCurrency="USD" buySell="SELL" levelOfDetail="ORDER"/>
+</Trades>
+</FlexStatement>
+</FlexStatements>
+</FlexQueryResponse>

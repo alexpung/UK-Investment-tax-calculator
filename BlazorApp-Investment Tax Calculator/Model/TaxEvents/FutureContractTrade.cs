@@ -2,6 +2,7 @@
 using InvestmentTaxCalculator.Model.Interfaces;
 
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace InvestmentTaxCalculator.Model.TaxEvents;
 
@@ -9,7 +10,40 @@ public record FutureContractTrade : Trade, ISplittableToLongAndShort<FutureContr
 {
     public required DescribedMoney ContractValue { get; set; }
     public override AssetCategoryType AssetType { get; set; } = AssetCategoryType.FUTURE;
+    /// <summary>
+    /// Prefix shown in front of the contract name for a short position, which HMRC treats as a separate asset from the long position.
+    /// </summary>
+    public const string ShortPositionPrefix = "Short ";
+
+    /// <summary>
+    /// A contract name starting with <see cref="ShortPositionPrefix"/> (in any letter case) is not allowed: it would be shown the same
+    /// as, and share a Section 104 pool with, the short position of the contract named without the prefix.
+    /// </summary>
+    public static bool HasReservedShortPositionPrefix(string contractName) =>
+        contractName.Trim().StartsWith(ShortPositionPrefix, StringComparison.OrdinalIgnoreCase);
+
+    public static string ReservedShortPositionPrefixMessage(string contractName) =>
+        $"Future contract name \"{contractName.Trim()}\" cannot start with \"{ShortPositionPrefix.Trim()}\". " +
+        $"Short positions are worked out from your buys and sells: enter the contract name and choose Sell (short) instead.";
+
+    /// <summary>
+    /// Whether the trade opens or closes a long or short position. Set by the calculation (on its own copy of the trade)
+    /// from the running position, so a trade as imported or entered by hand does not have a meaningful value here.
+    /// </summary>
     public PositionType PositionType { get; set; }
+
+    /// <summary>
+    /// Whether this trade belongs to a short position. Kept apart from <see cref="TaxEvent.AssetName"/>, which always holds the contract name.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsShortPosition => PositionType is PositionType.OPENSHORT or PositionType.CLOSESHORT;
+
+    /// <summary>
+    /// Name of the position this trade belongs to: the contract name, with <see cref="ShortPositionPrefix"/> in front for a short position.
+    /// Used to show the position and to keep the long and short positions of a contract apart when matching.
+    /// </summary>
+    [JsonIgnore]
+    public string PositionAssetName => IsShortPosition ? ShortPositionPrefix + CanonicalAssetName : CanonicalAssetName;
 
     /// <summary>
     /// Create a copy of the trade with quantity that is part of the whole trade
@@ -32,6 +66,8 @@ public record FutureContractTrade : Trade, ISplittableToLongAndShort<FutureContr
         };
     }
 
+    public FutureContractTrade CopyTrade() => this with { };
+
     public override string PrintToTextFile()
     {
         string action = AcquisitionDisposal switch
@@ -40,13 +76,14 @@ public record FutureContractTrade : Trade, ISplittableToLongAndShort<FutureContr
             TradeType.DISPOSAL => "Sold",
             _ => throw new NotImplementedException()
         };
-        return $"{action} {Quantity} unit(s) of {AssetName} on {Date:dd-MMM-yyyy HH:mm} with contract value {ContractValue.Amount} " +
+        return $"{action} {Quantity} unit(s) of {PositionAssetName} on {Date:dd-MMM-yyyy HH:mm} with contract value {ContractValue.Amount} " +
             $"with total expense {Expenses.Sum(expenses => expenses.BaseCurrencyAmount)}"
             + GetExpensesExplanation();
     }
     public override string GetDuplicateSignature()
     {
-        return $"FUTURE|{base.GetDuplicateSignature()}|{ContractValue.Amount.Amount}|{ContractValue.Amount.Currency}|{PositionType}";
+        // PositionType is left out: it depends on the other trades of the contract, not on the trade itself.
+        return $"FUTURE|{base.GetDuplicateSignature()}|{ContractValue.Amount.Amount}|{ContractValue.Amount.Currency}";
     }
 
     public override string ToSummaryString() => $"Future: {AssetName} ({Date.ToShortDateString()}) - {Quantity} {AcquisitionDisposal}";

@@ -24,7 +24,7 @@ public abstract record TaxEvent : IAssetDatedEvent
     /// The single name all ticker variations of this share resolve to, used for grouping and duplicate detection.
     /// Unique per share identity, so two unrelated companies that shared a recycled ticker do not group together.
     /// Falls back to <see cref="AssetName"/> when no identity is attached or the asset name was changed after
-    /// registration (e.g. the "Short " prefix given to short positions).
+    /// registration.
     /// </summary>
     [JsonIgnore]
     public string CanonicalAssetName =>

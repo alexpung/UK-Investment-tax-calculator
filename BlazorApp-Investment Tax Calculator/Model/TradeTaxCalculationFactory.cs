@@ -23,11 +23,19 @@ public class TradeTaxCalculationFactory(ResidencyStatusRecord residencyStatusRec
     public List<FutureTradeTaxCalculation> GroupFutureTrade(IEnumerable<FutureContractTrade> trades)
     {
         List<FutureTradeTaxCalculation> groupedTrade = [];
+        // The manual entry form refuses such names; this stops one reaching the calculation another way, where its long position would
+        // be matched together with the short position of the contract named without the prefix.
+        FutureContractTrade? reservedName = trades.FirstOrDefault(trade => FutureContractTrade.HasReservedShortPositionPrefix(trade.AssetName));
+        if (reservedName is not null)
+        {
+            throw new ArgumentException(FutureContractTrade.ReservedShortPositionPrefixMessage(reservedName.AssetName));
+        }
         foreach (var tradeGroup in GroupFutureContractTradeByAssetName(trades))
         {
             List<FutureContractTrade> taggedTrades = UkMatchingRules.TagTradesWithOpenClose(tradeGroup);
-            // trade.CanonicalAssetName grouping is required as short positions is treated as a separate asset
-            groupedTrade.AddRange(taggedTrades.GroupBy(trade => (trade.Date.Date, trade.AcquisitionDisposal, trade.CanonicalAssetName)).Select(trades => new FutureTradeTaxCalculation(trades)));
+            // Short positions are treated as a separate asset, so a long and a short trade of a contract are never grouped together
+            groupedTrade.AddRange(taggedTrades.GroupBy(trade => (trade.Date.Date, trade.AcquisitionDisposal, trade.CanonicalAssetName, trade.IsShortPosition))
+                .Select(trades => new FutureTradeTaxCalculation(trades)));
         }
         SetResidencyStatus(groupedTrade, residencyStatusRecord);
         return groupedTrade;
