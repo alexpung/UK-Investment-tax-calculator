@@ -54,15 +54,16 @@ public record FutureContractTrade : Trade, ISplittableToLongAndShort<FutureContr
     /// <exception cref="ArgumentException"></exception>
     public FutureContractTrade SplitTrade(decimal qty)
     {
-        decimal splitRatio = qty / Quantity;
         if (qty > Quantity) throw new ArgumentException($"Proportioned trade quantity {qty} must be less than total quantity {Quantity}");
+        // Multiply before dividing: a rounded ratio such as 2/3 would leave a residue (e.g. 816000 * 0.666...7 = 544000.00...03),
+        // which the yearly totals, rounded to whole pounds, can turn into a £1 difference.
         return this with
         {
             Quantity = qty,
             Description = $"Part of a trade with quantity {Quantity}",
-            GrossProceed = GrossProceed with { Amount = GrossProceed.Amount * splitRatio },
-            ContractValue = ContractValue with { Amount = ContractValue.Amount * splitRatio },
-            Expenses = Expenses.Select(expense => expense with { Amount = expense.Amount * splitRatio }).ToImmutableList()
+            GrossProceed = GrossProceed with { Amount = GrossProceed.Amount * qty / Quantity },
+            ContractValue = ContractValue with { Amount = ContractValue.Amount * qty / Quantity },
+            Expenses = Expenses.Select(expense => expense with { Amount = expense.Amount * qty / Quantity }).ToImmutableList()
         };
     }
 
