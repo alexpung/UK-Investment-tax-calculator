@@ -77,7 +77,8 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
             _ => throw new ArgumentException($"Unexpected trade reason {tradeReason}")
         };
         if (totalQty == 0) return WrappedMoney.GetBaseCurrencyZero();
-        return qty / totalQty * totalValue;
+        // Multiply before dividing so that e.g. 1 of 3 contracts sold for £600 gives exactly £200.
+        return totalValue * qty / totalQty;
     }
 
     /// <summary>
@@ -91,6 +92,60 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         _refundedDisposalProceed += GetProportionedCostOrProceed(qty);
     }
 
+    /// <summary>
+    /// The cost of exercising a long option is rolled into the underlying trade together with the premium,
+    /// so take it out of this disposal's proceeds to avoid deducting it twice.
+    /// </summary>
+    /// <param name="qty">Quantity of options exercised</param>
+    public void ExcludeExerciseCostFromProceeds(decimal qty)
+    {
+        _refundedDisposalProceed -= GetSettlementTransactionCost(qty);
+    }
+
+    /// <summary>
+    /// Quantity not yet matched, by how the contracts were opened or closed (ordered trade, expiry, assignment, exercise).
+    /// Each match uses up its share, so later matches split only what is left. This matters when a match takes only the
+    /// ordered contracts, such as a sale matched with a repurchase within 30 days after an early exercise.
+    /// </summary>
+    private readonly Dictionary<TradeReason, decimal> _unmatchedQtyByReason;
+
+    public decimal GetUnmatchedQty(TradeReason tradeReason) => _unmatchedQtyByReason.GetValueOrDefault(tradeReason);
+
+    /// <summary>
+    /// True if some expired, assigned or exercised contracts are not matched yet, i.e. this trade closes a position.
+    /// </summary>
+    public bool HasUnmatchedSettlement => GetUnmatchedQty(TradeReason.Expired) > 0 || GetUnmatchedQty(TradeReason.OptionAssigned) > 0 ||
+        GetUnmatchedQty(TradeReason.OwnerExerciseOption) > 0;
+
+    /// <summary>
+    /// Record that <paramref name="qty"/> contracts of the given trade reason have been matched.
+    /// </summary>
+    public void UseUnmatchedQty(TradeReason tradeReason, decimal qty)
+    {
+        _unmatchedQtyByReason[tradeReason] = Math.Max(0, GetUnmatchedQty(tradeReason) - qty);
+    }
+
+    /// <summary>
+    /// Split <paramref name="matchQty"/> contracts over the given trade reasons in proportion to their unmatched quantities.
+    /// The parts add up to exactly <paramref name="matchQty"/>: the last reason with unmatched contracts takes what is left,
+    /// so rounding (e.g. three thirds) cannot match more contracts than intended.
+    /// </summary>
+    public Dictionary<TradeReason, decimal> SplitUnmatchedQty(decimal matchQty, params TradeReason[] tradeReasons)
+    {
+        Dictionary<TradeReason, decimal> parts = tradeReasons.ToDictionary(reason => reason, _ => 0m);
+        decimal totalUnmatched = tradeReasons.Sum(GetUnmatchedQty);
+        if (totalUnmatched == 0 || matchQty == 0) return parts;
+        TradeReason lastReason = tradeReasons.Last(reason => GetUnmatchedQty(reason) > 0);
+        decimal allocated = 0;
+        foreach (TradeReason reason in tradeReasons.Where(reason => reason != lastReason))
+        {
+            parts[reason] = GetUnmatchedQty(reason) * matchQty / totalUnmatched;
+            allocated += parts[reason];
+        }
+        parts[lastReason] = matchQty - allocated;
+        return parts;
+    }
+
     public OptionTradeTaxCalculation(IEnumerable<OptionTrade> trades) : base(trades)
     {
         if (!trades.Any())
@@ -101,31 +156,50 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         AssignedQty = trades.Where(trade => trade.TradeReason == TradeReason.OptionAssigned).Sum(trade => trade.Quantity);
         OwnerExercisedQty = trades.Where(trade => trade.TradeReason == TradeReason.OwnerExerciseOption).Sum(trade => trade.Quantity);
         OrderedTradeQty = trades.Where(trade => trade.TradeReason == TradeReason.OrderedTrade).Sum(trade => trade.Quantity);
+        _unmatchedQtyByReason = new()
+        {
+            [TradeReason.OrderedTrade] = OrderedTradeQty,
+            [TradeReason.Expired] = ExpiredQty,
+            [TradeReason.OptionAssigned] = AssignedQty,
+            [TradeReason.OwnerExerciseOption] = OwnerExercisedQty,
+        };
         PUTCALL = trades.First().PUTCALL;
     }
 
     protected override TradeMatch BuildSection104DisposalMatch(Section104History history, decimal matchQty, TaxableStatus taxableStatus)
     {
         string additionalInformation = string.Empty;
-        decimal matchDisposalProceedQty = matchQty; // allow owner exercise to reduce disposalProceed as exercised options are rolled to the underlying trade
         WrappedMoney allowableCost = history.ValueChange * -1;
+        // This match takes its share of each kind of contract still unmatched (sold, expired, exercised).
+        Dictionary<TradeReason, decimal> parts = SplitUnmatchedQty(matchQty, TradeReason.OrderedTrade, TradeReason.Expired, TradeReason.OwnerExerciseOption);
+        decimal orderedQty = parts[TradeReason.OrderedTrade];
+        decimal expiredQty = parts[TradeReason.Expired];
+        decimal exercisedQty = parts[TradeReason.OwnerExerciseOption];
+        WrappedMoney disposalProceed = GetProportionedCostOrProceedForTradeReason(TradeReason.OrderedTrade, orderedQty) +
+            GetProportionedCostOrProceedForTradeReason(TradeReason.Expired, expiredQty);
 
-        if (ExpiredQty > 0)
+        if (expiredQty > 0)
         {
-            additionalInformation += $"{ExpiredQty} option expired. ";
+            additionalInformation += $"{expiredQty:0.##} option expired. ";
         }
-        if (OwnerExercisedQty > 0 && SettlementMethod is SettlementMethods.DELIVERY)
+        if (exercisedQty > 0 && SettlementMethod is SettlementMethods.DELIVERY)
         {
-            decimal matchExerciseQty = matchQty * OwnerExercisedQty / TotalQty;
-            WrappedMoney exerciseAllowableCost = allowableCost * (matchExerciseQty / matchQty);
+            // Exercised options are rolled into the underlying trade together with their share of the cost and have no proceeds of their own.
+            WrappedMoney exerciseAllowableCost = allowableCost * (exercisedQty / matchQty);
             allowableCost -= exerciseAllowableCost;
-            additionalInformation += $"{matchExerciseQty:F2} option exercised. Premium carries over to the underlying trade.";
-            matchDisposalProceedQty -= matchExerciseQty;
-            AttachTradeToUnderlying(exerciseAllowableCost + GetSettlementTransactionCost(matchExerciseQty),
+            additionalInformation += $"{exercisedQty:F2} option exercised. Premium carries over to the underlying trade.";
+            AttachTradeToUnderlying(exerciseAllowableCost + GetSettlementTransactionCost(exercisedQty),
                 $"Option premium adjustment due to exercising option", TradeReason.OwnerExerciseOption);
-            _refundedDisposalProceed -= GetSettlementTransactionCost(matchExerciseQty);
+            ExcludeExerciseCostFromProceeds(exercisedQty);
         }
-        if (OwnerExercisedQty > 0 && SettlementMethod is SettlementMethods.CASH) additionalInformation += $"{OwnerExercisedQty:F2} option cash settled.";
+        if (exercisedQty > 0 && SettlementMethod is SettlementMethods.CASH)
+        {
+            disposalProceed += GetProportionedCostOrProceedForTradeReason(TradeReason.OwnerExerciseOption, exercisedQty);
+            additionalInformation += $"{exercisedQty:F2} option cash settled.";
+        }
+        UseUnmatchedQty(TradeReason.OrderedTrade, orderedQty);
+        UseUnmatchedQty(TradeReason.Expired, expiredQty);
+        UseUnmatchedQty(TradeReason.OwnerExerciseOption, exercisedQty);
 
         return new TradeMatch()
         {
@@ -136,9 +210,11 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
             MatchAcquisitionQty = matchQty,
             MatchDisposalQty = matchQty,
             BaseCurrencyMatchAllowableCost = allowableCost,
-            BaseCurrencyMatchDisposalProceed = GetProportionedCostOrProceed(matchDisposalProceedQty),
+            BaseCurrencyMatchDisposalProceed = disposalProceed,
             Section104HistorySnapshot = history,
             AdditionalInformation = additionalInformation,
+            // A match of only delivery-settled exercises is not a disposal: the premium moves to the share trade (TCGA 1992 s144(3)).
+            IsDisposal = orderedQty > 0 || expiredQty > 0 || SettlementMethod is not SettlementMethods.DELIVERY,
             IsTaxable = taxableStatus
         };
     }
@@ -155,11 +231,9 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         // if you are exercising a put, you sell the underlying asset and the premium you pay when you buy the put is deducted from the disposal proceed
         if (PUTCALL == PUTCALL.PUT) attachedPremium = attachedPremium * -1;
         OptionTrade exerciseTrade = SettlementTradeList.First(trade => trade.ExerciseOrExercisedTrade?.TradeReason == tradeReason);
-        ExerciseOrAssignmentRollover rolloverEvent = new(attachedPremium, comment);
-        if (!exerciseTrade.ExerciseOrExercisedTrade!.TradeEvents.Contains(rolloverEvent))
-        {
-            exerciseTrade.ExerciseOrExercisedTrade!.TradeEvents.Add(rolloverEvent);
-        }
+        // Every call is a separate rollover, so equal amounts must not be deduplicated.
+        // Rollovers from a previous calculation run are cleared by UkOptionTradeCalculator before matching starts.
+        exerciseTrade.ExerciseOrExercisedTrade!.TradeEvents.Add(new ExerciseOrAssignmentRollover(attachedPremium, comment));
     }
 
     public override string PrintToTextFile()
@@ -201,9 +275,11 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
         if (ResidencyStatusAtTrade == ResidencyStatus.NonResident) return WrappedMoney.GetBaseCurrencyZero();
         if (AcquisitionDisposal == TradeType.DISPOSAL)
         {
+            // Use each non-taxable match's own proceeds. Spreading the total over the matched quantity would also take off proceeds that are
+            // already excluded, such as the premium of an assigned option (in _refundedDisposalProceed) or proceeds of other matches.
             WrappedMoney nonTaxableMatchProceeds = MatchHistory
                 .Where(m => m.IsTaxable == TaxableStatus.NON_TAXABLE)
-                .Sum(m => GetProportionedCostOrProceed(m.MatchDisposalQty));
+                .Sum(m => m.BaseCurrencyMatchDisposalProceed);
 
             return TotalCostOrProceed - _refundedDisposalProceed - nonTaxableMatchProceeds;
         }

@@ -1,4 +1,4 @@
-using InvestmentTaxCalculator.Model;
+﻿using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.UkTaxModel.Options;
 
 using MigraDoc.DocumentObjectModel;
@@ -11,7 +11,8 @@ public class WrittenOptionTaxRefundSection(TradeCalculationResult tradeCalculati
     public const string ExplanationNote = "Note: The full premium of a written option is taxed in the tax year the option was written. " +
         "When the option is closed, assigned or cash settled in a later tax year, the refund amount is not deducted in the yearly tax summary " +
         "and reduces the gain of the tax year the option was written. The actual reclaimable tax should be manually calculated based on your marginal tax rate for that tax year. " +
-        "No refund is listed if the calculation deducts the closing cost of written options in the tax year the option was written.";
+        "No refund is listed if the calculation deducts the closing cost of written options in the tax year the option was written. " +
+        "For an option that was assigned, do not amend that year's return: tell HMRC that the option has been exercised, and HMRC sets off or repays the tax (HMRC manual SAM110230).";
     public string Name { get; set; } = "Written option tax refund";
     public string Title { get; set; } = "Tax Refund for Written Options Closed in a Later Tax Year";
 

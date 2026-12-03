@@ -1,4 +1,4 @@
-using InvestmentTaxCalculator.Enumerations;
+﻿using InvestmentTaxCalculator.Enumerations;
 using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.Interfaces;
 using InvestmentTaxCalculator.Model.TaxEvents;
@@ -71,8 +71,13 @@ public class UkTradeCalculatorDeductClosingCostInWrittenYearTest
         report.GetTotalGain([2023], AssetGroupType.OTHERASSETS).Amount.ShouldBe(0);
     }
 
+    /// <summary>
+    /// A cash-settled assignment is not a closing purchase: under TCGA 1992 s144A(2) the grant and the cash payment are one disposal made when
+    /// the option is exercised. So even with this setting the premium leaves the year written, and the premium less the cash paid is a
+    /// loss in the year of assignment, with no refund listed.
+    /// </summary>
     [Fact]
-    public void WrittenOptionCashSettledInLaterTaxYear_DeductedInWrittenYear()
+    public void WrittenOptionCashSettledInLaterTaxYear_TaxedWhenSettled()
     {
         var writeCallOptionTrade = new OptionTrade
         {
@@ -123,10 +128,15 @@ public class UkTradeCalculatorDeductClosingCostInWrittenYearTest
             optionCalculationSetting: new OptionCalculationSetting { DeductClosingCostInWrittenTaxYear = true }
         );
 
-        OptionTradeTaxCalculation optionDisposalTrade = result.OfType<OptionTradeTaxCalculation>().Single(trade => trade.AcquisitionDisposal == TradeType.DISPOSAL);
-        optionDisposalTrade.TotalAllowableCost.ShouldBe(new WrappedMoney(30000));
-        optionDisposalTrade.TotalProceeds.ShouldBe(new WrappedMoney(19995));
-        optionDisposalTrade.TaxRepayList.ShouldBeEmpty();
+        List<OptionTradeTaxCalculation> disposals = [.. result.OfType<OptionTradeTaxCalculation>().Where(trade => trade.AcquisitionDisposal == TradeType.DISPOSAL).OrderBy(trade => trade.Date)];
+        disposals.Count.ShouldBe(2);
+        disposals[0].TotalAllowableCost.ShouldBe(WrappedMoney.GetBaseCurrencyZero());
+        disposals[0].TotalProceeds.ShouldBe(WrappedMoney.GetBaseCurrencyZero());
+        disposals[0].TaxRepayList.ShouldBeEmpty();
+        disposals[1].Date.ShouldBe(DateTime.Parse("25-Jan-23 16:00:00", CultureInfo.InvariantCulture));
+        disposals[1].TotalProceeds.ShouldBe(new WrappedMoney(19995));
+        disposals[1].TotalAllowableCost.ShouldBe(new WrappedMoney(30000));
+        disposals[1].Gain.ShouldBe(new WrappedMoney(-10005));
     }
 
     [Fact]

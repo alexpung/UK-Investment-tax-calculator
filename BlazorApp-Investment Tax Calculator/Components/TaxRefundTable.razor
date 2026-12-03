@@ -1,4 +1,4 @@
-@using InvestmentTaxCalculator.Model
+﻿@using InvestmentTaxCalculator.Model
 @using InvestmentTaxCalculator.ViewModel
 @using InvestmentTaxCalculator.Model.Interfaces
 @using InvestmentTaxCalculator.Model.TaxEvents
@@ -21,6 +21,10 @@
                 The full premium of a written option is taxed in the tax year the option was written. When the option is closed in a later tax year,
                 the refund amount represents a reduction in disposal proceeds upon option settlement, or an increase in the allowable cost if the short option is subsequently repurchased.
                 In both instances the gain of the tax year the option was written is reduced, and the actual reclaimable tax should be manually calculated based on your marginal tax rate for that tax year.
+            </p>
+            <p>
+                For an option that was assigned, do not amend that year's return: tell HMRC that the option has been exercised, and HMRC
+                sets off or repays the tax (HMRC manual SAM110230). See <a href="HowItWorks/options" class="link-styled">How it works: Options</a>.
             </p>
             <p>
                 If the calculation is run with the option to deduct the closing cost of written options in the tax year the option was written,
