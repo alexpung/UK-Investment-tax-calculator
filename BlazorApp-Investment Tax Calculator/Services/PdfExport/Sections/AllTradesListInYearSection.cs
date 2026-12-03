@@ -91,7 +91,7 @@ public class AllTradesListInYearSection(TradeCalculationResult tradeCalculationR
                     subrow.Cells[6].AddParagraph(subTrade.NetProceed.ToString());
                     if (subTrade is FutureContractTrade futureSubtrade)
                     {
-                        subrow.Cells[7].AddParagraph(futureSubtrade.ContractValue.ToString());
+                        subrow.Cells[7].AddParagraph(futureSubtrade.ContractValue.Amount.ToString());
                     }
                     subId++;
                 }

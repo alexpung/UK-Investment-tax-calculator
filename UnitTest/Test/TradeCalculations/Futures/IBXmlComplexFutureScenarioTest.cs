@@ -342,9 +342,8 @@ public class IBXmlComplexFutureScenarioTest
         int combinedRow = rows.FindIndex(row => GetCellText(row.Cells[2]) == "ZH4" && GetCellText(row.Cells[1]) == new DateTime(2024, 1, 8).ToShortDateString());
         Row subRow = rows[combinedRow + 1];
         GetCellText(subRow.Cells[2]).ShouldBe("ZH4ZH4");
-        string contractValues = GetCellText(subRow.Cells[7]);
-        contractValues.ShouldContain("150");
-        contractValues.ShouldContain("76");
+        // Shown in the same money format as the contract value of the combined row, one paragraph per trade.
+        GetCellText(subRow.Cells[7]).ShouldBe(new WrappedMoney(150000m, "GBP").ToString() + new WrappedMoney(76500m, "GBP").ToString());
     }
 
     private static string GetCellText(Cell cell) =>
