@@ -28,6 +28,7 @@
                     <label class="form-label">Ticker</label>
                     <AssetNameSelector Value="@SelectedTicker"
                                        ValueChanged="@OnTickerChanged"
+                                       SelectedShareIdentityChanged="@(identity => SelectedShare = identity)"
                                        AllowManualAssetNameInput="@AllowManualAssetNameInput"
                                        AssetCategoryFilter="@AssetCategoryFilter"
                                        HoldingDate="@PeriodEndDate"
@@ -44,7 +45,7 @@
                         <div class="form-control form-control-readonly">@Quantity.ToString("N4")</div>
                     </div>
 
-                    string isin = GetIsinForTicker(SelectedTicker, PeriodEndDate.Value);
+                    string isin = GetShareReference(PeriodEndDate.Value).Isin;
                     string regionCode = isin.Length < 2 ? isin : isin[..2];
                     CountryCode detectedRegion = isin.Length < 2 ? CountryCode.UnknownRegion : CountryCode.GetRegionByTwoDigitCode(regionCode);
                     @if (!string.IsNullOrEmpty(isin))
@@ -100,6 +101,9 @@
 
     private DateTime? PeriodEndDate { get; set; }
     private string SelectedTicker { get; set; } = string.Empty;
+    // The share the selected pool tracks. The ERI is recorded against this share, by the ticker and ISIN it was held
+    // under, rather than against SelectedTicker, which is only the name the pool is shown under.
+    private ShareIdentity? SelectedShare { get; set; }
     private decimal Quantity { get; set; }
     private decimal IncomePerShare { get; set; }
     private string Currency { get; set; } = "GBP";
@@ -118,6 +122,7 @@
     {
         PeriodEndDate = date;
         SelectedTicker = string.Empty;
+        SelectedShare = null;
         Quantity = 0m;
     }
 
@@ -138,26 +143,12 @@
         return Task.CompletedTask;
     }
 
-    // A share can carry more than one ISIN over time (a Newco insertion or re-issue), and the ISIN determines the
-    // region the income is taxed in. Take the most recent one in force at the end of the reporting period rather
-    // than whichever event happens to come first in the list, which is an arbitrary order.
-    private string GetIsinForTicker(string ticker, DateTime asOfDate)
-    {
-        List<TaxEvent> datedIsinEvents = [.. TaxEventLists.Trades.Cast<TaxEvent>()
-            .Concat(TaxEventLists.Dividends)
-            .Where(taxEvent => taxEvent.IsSameAsset(ticker) && !string.IsNullOrEmpty(taxEvent.Isin))];
-
-        string? isinAtPeriodEnd = datedIsinEvents
-            .Where(taxEvent => taxEvent.Date <= asOfDate)
-            .OrderByDescending(taxEvent => taxEvent.Date)
-            .Select(taxEvent => taxEvent.Isin)
-            .FirstOrDefault();
-        // Nothing on or before the period end (e.g. an ERI period preceding the first recorded event): fall back
-        // to the earliest ISIN known for the share.
-        return isinAtPeriodEnd
-            ?? datedIsinEvents.OrderBy(taxEvent => taxEvent.Date).Select(taxEvent => taxEvent.Isin).FirstOrDefault()
-            ?? string.Empty;
-    }
+    // A share can carry more than one ISIN and ticker over time (a rename, Newco insertion or re-issue), and the ISIN
+    // determines the region the income is taxed in. Use the ones in force at the end of the reporting period, when
+    // the holding that the ERI is paid on is fixed.
+    private ShareReference GetShareReference(DateTime asOfDate) =>
+        (SelectedShare is null ? null : ShareIdentityRegistry.FindShareReferenceAt(SelectedShare, TaxEventLists.AllEvents, asOfDate))
+        ?? new ShareReference(SelectedTicker, string.Empty);
 
     private async Task OnSubmit()
     {
@@ -167,7 +158,8 @@
             return;
         }
 
-        string isin = GetIsinForTicker(SelectedTicker, PeriodEndDate.Value);
+        ShareReference share = GetShareReference(PeriodEndDate.Value);
+        string isin = share.Isin;
         CountryCode region = CountryCode.GetRegionByIsin(isin);
 
         DateTime distributionDate = PeriodEndDate.Value.AddMonths(6);
@@ -175,7 +167,7 @@
 
         var eri = new ExcessReportableIncome
         {
-            AssetName = SelectedTicker,
+            AssetName = share.Ticker,
             Date = distributionDate,
             ReportingPeriodEndDate = PeriodEndDate.Value,
             IncomeType = SelectedIncomeType,
@@ -190,7 +182,7 @@
         {
             TaxEventLists.Dividends.Add(new Dividend
             {
-                AssetName = SelectedTicker,
+                AssetName = share.Ticker,
                 Date = distributionDate,
                 DividendType = DividendType.EXCESS_REPORTABLE_INCOME,
                 Proceed = new DescribedMoney(totalAmountLocal, Currency, FxRate, $"Excess Reportable Income (Dividend) from {SelectedTicker}"),
@@ -202,7 +194,7 @@
         {
             TaxEventLists.InterestIncomes.Add(new InterestIncome
             {
-                AssetName = SelectedTicker,
+                AssetName = share.Ticker,
                 Date = distributionDate,
                 InterestType = InterestType.EXCESSREPORTABLEINCOME,
                 Amount = new DescribedMoney(totalAmountLocal, Currency, FxRate, $"Excess Reportable Income (Interest) from {SelectedTicker}"),
@@ -214,6 +206,7 @@
         ToastService.ShowInformation($"Successfully added ERI of {eri.Amount.BaseCurrencyAmount} for {SelectedTicker}.");
         
         SelectedTicker = string.Empty;
+        SelectedShare = null;
         IncomePerShare = 0;
         // Every entry starts from the defaults. Carrying the previous entry's currency, rate or income type over
         // would silently mis-state the next fund's ERI whenever it differs.

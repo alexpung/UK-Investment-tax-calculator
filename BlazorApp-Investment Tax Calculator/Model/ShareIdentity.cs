@@ -241,3 +241,8 @@ public record ShareIdentityObservation(string Ticker, string Isin, DateTime Last
 /// changed both the ticker and the ISIN. Persisted with the exported tax events.
 /// </summary>
 public record ShareIdentityLink(string Reference, string LinkedReference);
+
+/// <summary>
+/// A ticker and ISIN (empty when unknown) a share was held under, used to record an event against the share itself.
+/// </summary>
+public record ShareReference(string Ticker, string Isin);

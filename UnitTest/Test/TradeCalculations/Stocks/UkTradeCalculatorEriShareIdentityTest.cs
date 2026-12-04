@@ -187,6 +187,25 @@ public class UkTradeCalculatorEriShareIdentityTest
         GetPoolByIsin(result, RecycledNewIsin).AcquisitionCostInBaseCurrency.Amount.ShouldBe(15000m, 0.01m);
     }
 
+    [Fact]
+    public void TestEqualisationRecordedWithIsinUnderBareRecycledTickerFollowsItsIsin()
+    {
+        // The equalisation page records an entry by the ticker and ISIN the fund was held under. Entered while only
+        // the old fund was held, it reads "RCY" with the old fund's ISIN. The unrelated fund imported later claims
+        // RCY as well, but the ISIN still points the cost reduction at the old fund.
+        Trade oldFundBuy = CreateTrade("RCY", RecycledOldIsin, TradeType.ACQUISITION, new DateTime(2021, 1, 12, 9, 0, 0), 400, 4000m);
+        Dividend oldFundDividend = CreateDividend("RCY", RecycledOldIsin, new DateTime(2022, 3, 1), 100m);
+        FundEqualisation equalisation = CreateEqualisation("RCY", new DateTime(2022, 3, 1), 40m, reportingPeriodEnd: null, RecycledOldIsin);
+        Trade newFundBuy = CreateTrade("RCY", RecycledNewIsin, TradeType.ACQUISITION, new DateTime(2023, 3, 5, 9, 0, 0), 300, 15000m);
+        Dividend newFundDividend = CreateDividend("RCY", RecycledNewIsin, new DateTime(2023, 9, 1), 300m);
+
+        CalculationResult result = Calculate([oldFundBuy, oldFundDividend, equalisation, newFundBuy, newFundDividend]);
+
+        result.Pools.Count.ShouldBe(2);
+        GetPoolByIsin(result, RecycledOldIsin).AcquisitionCostInBaseCurrency.Amount.ShouldBe(3960m, 0.01m);
+        GetPoolByIsin(result, RecycledNewIsin).AcquisitionCostInBaseCurrency.Amount.ShouldBe(15000m, 0.01m);
+    }
+
     private const string RecycledOldIsin = "GB00RCYOLD01";
     private const string RecycledNewIsin = "GB00RCYNEW02";
 
@@ -242,9 +261,10 @@ public class UkTradeCalculatorEriShareIdentityTest
         Proceed = eri.Amount,
     };
 
-    private static FundEqualisation CreateEqualisation(string assetName, DateTime date, decimal amount, DateTime? reportingPeriodEnd) => new()
+    private static FundEqualisation CreateEqualisation(string assetName, DateTime date, decimal amount, DateTime? reportingPeriodEnd, string isin = "") => new()
     {
         AssetName = assetName,
+        Isin = isin,
         Date = date,
         Amount = new DescribedMoney(amount, "GBP", 1, "Equalisation"),
         RelatedEventDescription = "Equalisation",

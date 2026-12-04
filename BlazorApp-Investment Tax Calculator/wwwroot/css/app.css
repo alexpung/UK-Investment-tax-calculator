@@ -733,6 +733,13 @@ h1, h2, h3, h4, h5, h6 {
     white-space: nowrap;
 }
 
+/* Secondary line of an asset selector entry: the ISIN and name of the share the entry is linked to. */
+.asset-option-details {
+    font-size: 0.75rem;
+    color: var(--wf-muted);
+    white-space: normal;
+}
+
 .form-text-accent {
     color: var(--wf-accent);
 }

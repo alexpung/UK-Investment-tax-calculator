@@ -220,6 +220,30 @@ public class ShareIdentityRegistry
         IsUserEnteredFundIncomeEvent(taxEvent) ||
         (string.IsNullOrEmpty(taxEvent.Isin) && !_identityByTicker.ContainsKey(taxEvent.AssetName));
 
+    /// <summary>
+    /// The ticker and ISIN the share was held under on <paramref name="date"/>, taken from the broker data, for
+    /// recording a user entered event (ERI, equalisation) against the share rather than against the name its pool is
+    /// shown under. That name can be a synthetic base symbol ("VWRL" for "VWRLl" + "VWRLm") or a discriminated
+    /// recycled ticker ("RCY (GB00RCYNEW02)"), and can change when more data is imported; the ISIN does not.
+    /// The most recent trade or income event on or before the date is used, preferring events carrying an ISIN; when
+    /// none is that early (e.g. a reporting period ending before the first purchase recorded), the earliest event.
+    /// Membership is decided by the event data rather than by object identity, so it still holds after the registry
+    /// has re-registered the events and replaced the identity objects. Null when no event belongs to the share.
+    /// </summary>
+    public static ShareReference? FindShareReferenceAt(ShareIdentity shareIdentity, IEnumerable<TaxEvent> taxEvents, DateTime date)
+    {
+        List<TaxEvent> shareEvents = [.. taxEvents
+            .Where(taxEvent => (taxEvent is Trade or Dividend or InterestIncome) && IsShareEvent(taxEvent) && !IsUserEnteredFundIncomeEvent(taxEvent))
+            .Where(taxEvent => string.IsNullOrEmpty(taxEvent.Isin)
+                ? shareIdentity.Tickers.Contains(taxEvent.AssetName)
+                : shareIdentity.MatchesIsin(taxEvent.Isin))];
+        List<TaxEvent> eventsWithIsin = [.. shareEvents.Where(taxEvent => !string.IsNullOrEmpty(taxEvent.Isin))];
+        List<TaxEvent> candidates = eventsWithIsin.Count > 0 ? eventsWithIsin : shareEvents;
+        TaxEvent? reference = candidates.Where(taxEvent => taxEvent.Date <= date).MaxBy(taxEvent => taxEvent.Date)
+            ?? candidates.MinBy(taxEvent => taxEvent.Date);
+        return reference is null ? null : new ShareReference(reference.AssetName, reference.Isin);
+    }
+
     private static bool IsUserEnteredFundIncomeEvent(TaxEvent taxEvent) => taxEvent is ExcessReportableIncome
         or FundEqualisation
         or Dividend { DividendType: DividendType.EXCESS_REPORTABLE_INCOME }

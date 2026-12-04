@@ -79,7 +79,8 @@
                 <RadzenDataGrid TItem="CorporateAction" Data="@History" AllowPaging="true" PageSize="10" AllowSorting="true" AllowColumnResize="true" CellRender="@(args => MobileCardGrid.LabelCell(args))"
                             class="w-100 mobile-cards">
                     <Columns>
-                        <RadzenDataGridColumn TItem="CorporateAction" Property="@nameof(CorporateAction.AssetName)" Title="Ticker" Width="120px" />
+                        @* Entries are recorded under the ticker and ISIN the share was held under; show the name its pool is reported under. *@
+                        <RadzenDataGridColumn TItem="CorporateAction" Property="@nameof(CorporateAction.CanonicalAssetName)" Title="Ticker" Width="120px" />
                         <RadzenDataGridColumn TItem="CorporateAction" Property="@nameof(CorporateAction.Date)" Title="Date" FormatString="{0:d}" Width="150px" />
                         <RadzenDataGridColumn TItem="CorporateAction" Title="Type" Width="150px" Sortable="false">
                             <Template Context="ca">

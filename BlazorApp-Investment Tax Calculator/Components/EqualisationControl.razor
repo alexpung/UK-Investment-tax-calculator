@@ -20,6 +20,7 @@
                 <label class="form-label">Ticker</label>
                 <AssetNameSelector Value="@SelectedTicker"
                                    ValueChanged="@OnTickerChanged"
+                                   SelectedShareIdentityChanged="@(identity => SelectedShare = identity)"
                                    AllowManualAssetNameInput="@AllowManualAssetNameInput"
                                    AssetCategoryFilter="@AssetCategoryFilter"
                                    IncludedAssetNames="@AvailableTickers"
@@ -77,6 +78,9 @@
 
     private List<string> AvailableTickers { get; set; } = new();
     private string SelectedTicker { get; set; } = string.Empty;
+    // The share the selected pool tracks. The equalisation is recorded against this share, by the ticker and ISIN it
+    // was held under, rather than against SelectedTicker, which is only the name the pool is shown under.
+    private ShareIdentity? SelectedShare { get; set; }
     private List<IncomeEventVM> AvailableIncomeEvents { get; set; } = new();
     private int? SelectedEventId { get; set; }
     private decimal EqualisationAmount { get; set; }
@@ -212,9 +216,12 @@
                 : selectedEvent.Date.AddMonths(-6);
         }
 
+        ShareReference share = (SelectedShare is null ? null : ShareIdentityRegistry.FindShareReferenceAt(SelectedShare, TaxEventLists.AllEvents, selectedEvent.Date))
+            ?? new ShareReference(SelectedTicker, string.Empty);
         var equalisation = new FundEqualisation
         {
-            AssetName = SelectedTicker,
+            AssetName = share.Ticker,
+            Isin = share.Isin,
             Date = selectedEvent.Date,
             Amount = desMoney,
             RelatedEventDescription = desMoney.Description,
