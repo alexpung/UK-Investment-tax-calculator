@@ -222,6 +222,57 @@ public class UkTradeCalculatorEriShareIdentityTest
         GetPoolByIsin(result, RecycledNewIsin).AcquisitionCostInBaseCurrency.Amount.ShouldBe(15000m, 0.01m);
     }
 
+    [Fact]
+    public void TestIsinLessTradeUnderSyntheticPoolNameKeepsItsOwnPool()
+    {
+        // "ABC" is the display name of the fund traded as "ABCl" and "ABCm", but an ISIN-less trade in "ABC" is a
+        // trade in whatever traded under that ticker - possibly an unrelated company - and is not pooled with them.
+        Trade buyLondon = CreateTrade("ABCl", "IE00ABC00001", TradeType.ACQUISITION, new DateTime(2023, 1, 10, 10, 0, 0), 100, 1000m);
+        Trade buyMilan = CreateTrade("ABCm", "IE00ABC00001", TradeType.ACQUISITION, new DateTime(2023, 2, 10, 10, 0, 0), 100, 1200m);
+        Trade buyPlain = CreateTrade("ABC", string.Empty, TradeType.ACQUISITION, new DateTime(2023, 3, 10, 10, 0, 0), 50, 5000m);
+        Trade sellPlain = CreateTrade("ABC", string.Empty, TradeType.DISPOSAL, new DateTime(2023, 9, 10, 10, 0, 0), 50, 6000m);
+
+        CalculationResult result = Calculate([buyLondon, buyMilan, buyPlain, sellPlain]);
+
+        result.Pools.Count.ShouldBe(2);
+        result.Disposals.ShouldHaveSingleItem().TotalAllowableCost.Amount.ShouldBe(5000m, 0.01m);
+        GetPoolByIsin(result, "IE00ABC00001").AcquisitionCostInBaseCurrency.Amount.ShouldBe(2200m, 0.01m);
+    }
+
+    [Fact]
+    public void TestEriWithIsinJoinsTickerOnlyHoldingUnderTheSameTicker()
+    {
+        // The fund was bought as OLDF in a manual ISIN-less trade, later as NEWF with ISIN. An ERI recorded under OLDF
+        // with that ISIN is evidence OLDF is the same fund, exactly as a trade carrying both would be: the holding is
+        // one pool and the ERI applies to the units bought as OLDF that were held at the period end.
+        const string isin = "GB00TKO00001";
+        Trade buyOld = CreateTrade("OLDF", string.Empty, TradeType.ACQUISITION, new DateTime(2023, 2, 1, 10, 0, 0), 1000, 10000m);
+        Trade buyNew = CreateTrade("NEWF", isin, TradeType.ACQUISITION, new DateTime(2024, 2, 1, 10, 0, 0), 500, 6000m);
+        ExcessReportableIncome eri = CreateEri("OLDF", isin, 1000m); // 1.0 per unit on 1000 units held at 31 Dec 2023
+
+        CalculationResult result = Calculate([buyOld, buyNew, eri, CreateEriIncome(eri)]);
+
+        UkSection104 pool = result.Pools.ShouldHaveSingleItem();
+        pool.Quantity.ShouldBe(1500m);
+        pool.AcquisitionCostInBaseCurrency.Amount.ShouldBe(17000m, 0.01m); // 10000 + 6000 + 1000
+    }
+
+    [Fact]
+    public void TestEriWithIsinDoesNotJoinHoldingConfirmedToAnotherIsin()
+    {
+        // The counterpart: when the ticker's holding already carries a different ISIN it is a different share (e.g. a
+        // recycled ticker) and stays separate; only the fund with the ERI's ISIN gets the uplift.
+        Trade otherFund = CreateTrade("OLDF", "GB00OTHER0001", TradeType.ACQUISITION, new DateTime(2023, 2, 1, 10, 0, 0), 1000, 10000m);
+        Trade eriFund = CreateTrade("NEWF", "GB00TKO00001", TradeType.ACQUISITION, new DateTime(2023, 3, 1, 10, 0, 0), 500, 6000m);
+        ExcessReportableIncome eri = CreateEri("OLDF", "GB00TKO00001", 500m);
+
+        CalculationResult result = Calculate([otherFund, eriFund, eri, CreateEriIncome(eri)]);
+
+        result.Pools.Count.ShouldBe(2);
+        GetPoolByIsin(result, "GB00OTHER0001").AcquisitionCostInBaseCurrency.Amount.ShouldBe(10000m, 0.01m);
+        GetPoolByIsin(result, "GB00TKO00001").AcquisitionCostInBaseCurrency.Amount.ShouldBe(6500m, 0.01m);
+    }
+
     private const string RecycledOldIsin = "GB00RCYOLD01";
     private const string RecycledNewIsin = "GB00RCYNEW02";
 

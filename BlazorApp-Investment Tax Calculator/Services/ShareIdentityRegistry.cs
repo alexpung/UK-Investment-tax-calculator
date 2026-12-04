@@ -215,10 +215,13 @@ public class ShareIdentityRegistry
     /// <item>Any other event without an ISIN whose ticker has not been seen yet, e.g. a manually entered stock split
     /// recorded under the displayed pool name.</item>
     /// </list>
+    /// A trade is never a reference: its ticker is what the share traded under. A synthetic display name can be the
+    /// real ticker of an unrelated company (an ISIN-less trade in "ABC" while another share trades as "ABCl" and
+    /// "ABCm"), and resolving the trade through that name would pool the two companies together.
     /// </summary>
     private bool IsReferenceToShare(TaxEvent taxEvent) =>
         IsUserEnteredFundIncomeEvent(taxEvent) ||
-        (string.IsNullOrEmpty(taxEvent.Isin) && !_identityByTicker.ContainsKey(taxEvent.AssetName));
+        (taxEvent is not Trade && string.IsNullOrEmpty(taxEvent.Isin) && !_identityByTicker.ContainsKey(taxEvent.AssetName));
 
     /// <summary>
     /// The ticker and ISIN the share was held under on <paramref name="date"/>, taken from the broker data, for
@@ -266,6 +269,17 @@ public class ShareIdentityRegistry
         {
             RegisterSingleEvent(taxEvent);
             return;
+        }
+        // As for an observation, an ISIN carried under a ticker is evidence that a share known only by that ticker (no
+        // ISIN recorded, e.g. ISIN-less manual trades) is the share with that ISIN. A share confirmed to a different
+        // ISIN stays separate. Only a real ticker counts: a display name is not evidence of anything.
+        if (!string.IsNullOrEmpty(taxEvent.Isin) &&
+            _identityByTicker.TryGetValue(ticker, out ShareIdentity? tickerIdentity) &&
+            !ReferenceEquals(tickerIdentity, identity) &&
+            tickerIdentity.Tickers.Contains(ticker) &&
+            CanJoinOnTickerAlone(tickerIdentity, taxEvent.Isin))
+        {
+            Merge(identity, tickerIdentity);
         }
         identity.AddAlias(ticker);
         _identityByTicker.TryAdd(ticker, identity);
@@ -337,7 +351,15 @@ public class ShareIdentityRegistry
         keep.MergeFrom(absorbed);
         _identities.Remove(absorbed);
         foreach (string ticker in absorbed.Tickers) _identityByTicker[ticker] = keep;
-        foreach (string alias in absorbed.Aliases) _identityByTicker[alias] = keep;
+        foreach (string alias in absorbed.Aliases)
+        {
+            // An alias can be another share's real ticker (an ERI recorded under it with this share's ISIN); that
+            // share keeps it.
+            if (!_identityByTicker.TryGetValue(alias, out ShareIdentity? owner) || ReferenceEquals(owner, absorbed))
+            {
+                _identityByTicker[alias] = keep;
+            }
+        }
         foreach (string isin in absorbed.Isins) _identityByIsin[isin] = keep;
     }
 
@@ -367,6 +389,13 @@ public class ShareIdentityRegistry
     /// </summary>
     private void IndexUniqueTickers()
     {
+        // A merge after an earlier indexing pass leaves the absorbed identity's display names pointing at it; drop
+        // them so the names are indexed again for the identity that now holds the share.
+        HashSet<ShareIdentity> liveIdentities = new(_identities, ReferenceEqualityComparer.Instance);
+        foreach (string staleKey in _identityByTicker.Where(entry => !liveIdentities.Contains(entry.Value)).Select(entry => entry.Key).ToList())
+        {
+            _identityByTicker.Remove(staleKey);
+        }
         foreach (ShareIdentity identity in _identities)
         {
             identity.SetUniqueSuffix(string.Empty);
