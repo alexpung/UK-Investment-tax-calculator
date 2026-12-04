@@ -216,8 +216,7 @@
                 : selectedEvent.Date.AddMonths(-6);
         }
 
-        ShareReference share = (SelectedShare is null ? null : ShareIdentityRegistry.FindShareReferenceAt(SelectedShare, TaxEventLists.AllEvents, selectedEvent.Date))
-            ?? new ShareReference(SelectedTicker, string.Empty);
+        ShareReference share = ShareIdentityRegistry.FindEqualisationShareReference(selectedEvent, SelectedShare, TaxEventLists.AllEvents, SelectedTicker);
         var equalisation = new FundEqualisation
         {
             AssetName = share.Ticker,

@@ -247,6 +247,26 @@ public class ShareIdentityRegistry
         return reference is null ? null : new ShareReference(reference.AssetName, reference.Isin);
     }
 
+    /// <summary>
+    /// The ticker and ISIN to record a fund equalisation under, in order of preference:
+    /// <list type="number">
+    /// <item>The income event it reduces, when that event carries an ISIN: broker data for the very payment the
+    /// equalisation is part of.</item>
+    /// <item>Otherwise the ticker and ISIN the selected share was held under on the income event date
+    /// (<see cref="FindShareReferenceAt"/>).</item>
+    /// <item>Failing both, <paramref name="poolName"/> with no ISIN, which resolves by name only.</item>
+    /// </list>
+    /// </summary>
+    public static ShareReference FindEqualisationShareReference(TaxEvent incomeEvent, ShareIdentity? selectedShare, IEnumerable<TaxEvent> taxEvents, string poolName)
+    {
+        if (!string.IsNullOrEmpty(incomeEvent.Isin) && !string.IsNullOrEmpty(incomeEvent.AssetName))
+        {
+            return new ShareReference(incomeEvent.AssetName, incomeEvent.Isin);
+        }
+        return (selectedShare is null ? null : FindShareReferenceAt(selectedShare, taxEvents, incomeEvent.Date))
+            ?? new ShareReference(poolName, string.Empty);
+    }
+
     private static bool IsUserEnteredFundIncomeEvent(TaxEvent taxEvent) => taxEvent is ExcessReportableIncome
         or FundEqualisation
         or Dividend { DividendType: DividendType.EXCESS_REPORTABLE_INCOME }

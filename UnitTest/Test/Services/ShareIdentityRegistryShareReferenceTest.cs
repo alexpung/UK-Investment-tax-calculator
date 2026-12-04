@@ -130,6 +130,49 @@ public class ShareIdentityRegistryShareReferenceTest
         ShareIdentityRegistry.FindShareReferenceAt(unrelated, [buy], new DateTime(2023, 12, 31)).ShouldBeNull();
     }
 
+    [Fact]
+    public void TestEqualisationUsesTickerAndIsinOfTheIncomeEventItReduces()
+    {
+        Trade buy = CreateTrade("VWRLl", "IE00B3RBWM25", new DateTime(2023, 1, 10));
+        Dividend dividend = CreateDividend("VWRLm", "IE00B3RBWM25", new DateTime(2024, 3, 27));
+        List<TaxEvent> events = [buy, dividend];
+        ShareIdentity identity = Register(events, "VWRL");
+
+        ShareIdentityRegistry.FindEqualisationShareReference(dividend, identity, events, "VWRL")
+            .ShouldBe(new ShareReference("VWRLm", "IE00B3RBWM25"));
+    }
+
+    [Fact]
+    public void TestEqualisationFallsBackToShareLookupWhenIncomeEventHasNoIsin()
+    {
+        // A manually entered dividend recorded under the pool name without an ISIN.
+        Trade buy = CreateTrade("VWRLl", "IE00B3RBWM25", new DateTime(2023, 1, 10));
+        Dividend dividend = CreateDividend("VWRL", string.Empty, new DateTime(2024, 3, 27));
+        List<TaxEvent> events = [buy, dividend];
+        ShareIdentity identity = Register(events, "VWRL");
+
+        ShareIdentityRegistry.FindEqualisationShareReference(dividend, identity, events, "VWRL")
+            .ShouldBe(new ShareReference("VWRLl", "IE00B3RBWM25"));
+    }
+
+    [Fact]
+    public void TestEqualisationFallsBackToPoolNameWhenNothingElseIsKnown()
+    {
+        Dividend dividend = CreateDividend("VWRL", string.Empty, new DateTime(2024, 3, 27));
+
+        ShareIdentityRegistry.FindEqualisationShareReference(dividend, null, [dividend], "VWRL")
+            .ShouldBe(new ShareReference("VWRL", string.Empty));
+    }
+
+    private static Dividend CreateDividend(string assetName, string isin, DateTime date) => new()
+    {
+        AssetName = assetName,
+        Isin = isin,
+        Date = date,
+        DividendType = DividendType.DIVIDEND,
+        Proceed = new DescribedMoney(50m, "GBP", 1m),
+    };
+
     private static ShareIdentity Register(List<TaxEvent> events, string poolName)
     {
         ShareIdentityRegistry registry = new();
