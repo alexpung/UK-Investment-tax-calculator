@@ -79,6 +79,22 @@ public class UkTradeCalculatorEriShareIdentityTest
     }
 
     [Fact]
+    public void TestEriAndEqualisationRecordedUnderRealTickerAreDescribedByPoolName()
+    {
+        // The ERI and equalisation pages record entries under the ticker the fund was held under ("VWRLm"); their
+        // description, shown in the history grid and the reports, uses the name the pool is reported under.
+        Trade buyLondon = CreateTrade("VWRLl", VwrlIsin, TradeType.ACQUISITION, new DateTime(2023, 1, 10, 10, 0, 0), 600, 6000m);
+        Trade buyMilan = CreateTrade("VWRLm", VwrlIsin, TradeType.ACQUISITION, new DateTime(2023, 6, 1, 10, 0, 0), 400, 4400m);
+        ExcessReportableIncome eri = CreateEri("VWRLm", VwrlIsin, 500m);
+        FundEqualisation equalisation = CreateEqualisation("VWRLm", DistributionDate, 50m, PeriodEnd, VwrlIsin);
+
+        Calculate([buyLondon, buyMilan, eri, CreateEriIncome(eri), equalisation]);
+
+        eri.Reason.ShouldStartWith("VWRL excess reportable income");
+        equalisation.Reason.ShouldStartWith("VWRL fund equalisation");
+    }
+
+    [Fact]
     public void TestEriAndEqualisationAcrossTickerRenameKeepingIsin()
     {
         // The fund is renamed OLDF -> NEWF after the reporting period end, keeping its ISIN. The ERI is recorded under
