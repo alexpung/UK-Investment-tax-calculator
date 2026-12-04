@@ -443,6 +443,33 @@ public class ShareIdentityRegistryTest
         registry.IsSameShare("UNKNOWN", "OTHER").ShouldBeFalse();
     }
 
+    [Fact]
+    public void TestLinkingShareWithAliasDoesNotTakeRealTickerFromItsOwner()
+    {
+        // ERI recorded under ticker ABC but with the ISIN of fund ZZZ: ZZZ gets ABC as an alias, while ABC stays the
+        // real ticker of the unrelated company that traded under it. Linking ZZZ into another share must not move
+        // ABC over to that share.
+        Trade abcTrade = CreateTrade("ABC", "GB00ABC00001", "01-May-22 10:00:00");
+        Trade zzzTrade = CreateTrade("ZZZ", "IE00ZZZ00001", "01-May-22 10:00:00");
+        Trade yyyTrade = CreateTrade("YYY", "IE00YYY00001", "01-Jun-23 10:00:00");
+        ExcessReportableIncome eri = new()
+        {
+            AssetName = "ABC",
+            Isin = "IE00ZZZ00001",
+            Date = new DateTime(2023, 6, 30),
+            IncomeType = ExcessReportableIncomeType.DIVIDEND,
+            Amount = new DescribedMoney(10m, "GBP", 1m),
+        };
+        ShareIdentityRegistry registry = new();
+        registry.RegisterEvents([abcTrade, zzzTrade, yyyTrade, eri]);
+        registry.ResolveByTicker("ZZZ")!.Aliases.ShouldContain("ABC");
+
+        registry.LinkShares("YYY", "ZZZ");
+
+        registry.ResolveByTicker("ABC")!.Isins.ShouldBe(["GB00ABC00001"]);
+        registry.IsSameShare("ABC", "YYY").ShouldBeFalse();
+    }
+
     private static Trade CreateTrade(string assetName, string isin, string date = "01-May-21 10:00:00")
     {
         return new Trade

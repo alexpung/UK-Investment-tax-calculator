@@ -2,6 +2,7 @@
 @using InvestmentTaxCalculator.Model
 @using InvestmentTaxCalculator.Model.UkTaxModel
 @using InvestmentTaxCalculator.Services
+@using InvestmentTaxCalculator.ViewModel
 
 @inject UkSection104Pools Section104Pools
 @inject TaxEventLists TaxEventLists
@@ -15,14 +16,35 @@
 }
 else
 {
-    <RadzenDropDown TValue="string" Data="@_assetNames" Value="@Value" Placeholder="@Placeholder"
+    @* Each entry is linked to the share identity of its pool; the ISIN and name tell apart shares listed under
+       similar names, e.g. a ticker recycled by an unrelated company. *@
+    <RadzenDropDown TValue="string" Data="@_options" TextProperty="@nameof(AssetNameOption.Name)" ValueProperty="@nameof(AssetNameOption.Name)"
+                    Value="@Value" Placeholder="@Placeholder"
                     Disabled="@(!Enabled)" AllowFiltering="true" AllowClear="true"
-                    Change="@OnValueChangedInternal" Style="width:100%" />
+                    Change="@OnValueChangedInternal" Style="width:100%">
+        <Template Context="item">
+            @{ AssetNameOption option = (AssetNameOption)item; }
+            <div>@option.Name</div>
+            @if (!string.IsNullOrEmpty(option.Details))
+            {
+                <div class="asset-option-details">@option.Details</div>
+            }
+        </Template>
+        <ValueTemplate Context="item">
+            @(((AssetNameOption)item).Name)
+        </ValueTemplate>
+    </RadzenDropDown>
 }
 
 @code {
     [Parameter] public string Value { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    /// <summary>
+    /// Raised with the share identity of the selected pool (null when cleared or the name has none), before
+    /// <see cref="ValueChanged"/>, so a parent can record an event against the share rather than its display name.
+    /// </summary>
+    [Parameter] public EventCallback<ShareIdentity?> SelectedShareIdentityChanged { get; set; }
 
     [Parameter] public bool AllowManualAssetNameInput { get; set; } = true;
     [Parameter] public List<AssetCategoryType> AssetCategoryFilter { get; set; } = [];
@@ -34,6 +56,7 @@ else
     [Parameter] public string CssClass { get; set; } = "e-outline";
     [Parameter] public bool Enabled { get; set; } = true;
 
+    private List<AssetNameOption> _options = [];
     private List<string> _assetNames = [];
     private string _lastDataSignature = string.Empty;
 
@@ -100,14 +123,15 @@ else
 
         DateOnly? holdingDate = HoldingDate.HasValue ? DateOnly.FromDateTime(HoldingDate.Value) : null;
 
-        _assetNames = Section104Pools.GetSection104s()
+        _options = Section104Pools.GetSection104s()
             .Where(pool => !hasCategoryFilter || allowedAssetNames.Contains(pool.AssetName))
             .Where(pool => !hasIncludedAssetsFilter || includedAssetNames.Contains(pool.AssetName))
             .Where(pool => !RequirePositiveHoldingOnDate || holdingDate == null || (pool.GetLastSection104History(holdingDate.Value)?.NewQuantity ?? 0) > 0)
-            .Select(pool => pool.AssetName)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(assetName => assetName, StringComparer.OrdinalIgnoreCase)
+            .Select(pool => new AssetNameOption(pool.AssetName, pool.ShareIdentity))
+            .DistinctBy(option => option.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(option => option.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+        _assetNames = [.. _options.Select(option => option.Name)];
     }
 
     private string BuildDataSignature()
@@ -146,6 +170,8 @@ else
             // Keep the bound selection in sync immediately; the parent only flows the new
             // value back after its own (possibly async) re-render.
             Value = nextValue;
+            ShareIdentity? shareIdentity = _options.FirstOrDefault(option => string.Equals(option.Name, nextValue, StringComparison.Ordinal))?.ShareIdentity;
+            await SelectedShareIdentityChanged.InvokeAsync(shareIdentity);
             await ValueChanged.InvokeAsync(nextValue);
         }
     }

@@ -44,7 +44,7 @@ public class GroupedTradeContainer<T>(IEnumerable<T> tradeList, IEnumerable<Corp
         // Add corporate actions to each relevant ticker list
         foreach (var action in corporateActionList)
         {
-            foreach (var ticker in action.CompanyTickersInProcessingOrder.Select(ticker => GetCanonicalTicker(ticker, shareIdentityRegistry)).Distinct(StringComparer.Ordinal))
+            foreach (var ticker in action.CompanyTickersInProcessingOrder.Select(ticker => GetCanonicalTicker(action, ticker, shareIdentityRegistry)).Distinct(StringComparer.Ordinal))
             {
                 if (mutableDict.TryGetValue(ticker, out var existingList))
                 {
@@ -91,7 +91,7 @@ public class GroupedTradeContainer<T>(IEnumerable<T> tradeList, IEnumerable<Corp
             // Without this the action would make that name depend on itself, which reads as a circular dependency
             // and aborts the whole calculation.
             IReadOnlyList<string> tickers = [.. action.CompanyTickersInProcessingOrder
-                .Select(ticker => GetCanonicalTicker(ticker, shareIdentityRegistry))
+                .Select(ticker => GetCanonicalTicker(action, ticker, shareIdentityRegistry))
                 .Distinct(StringComparer.Ordinal)];
             for (int i = 0; i < tickers.Count - 1; i++)
             {
@@ -131,6 +131,17 @@ public class GroupedTradeContainer<T>(IEnumerable<T> tradeList, IEnumerable<Corp
 
     private static string GetCanonicalTicker(string ticker, ShareIdentityRegistry? shareIdentityRegistry) =>
         shareIdentityRegistry?.GetCanonicalTicker(ticker) ?? ticker;
+
+    /// <summary>
+    /// The group a corporate action ticker belongs to. The action's own asset uses the identity the registry resolved
+    /// for the action, which prefers the action's ISIN: a ticker recycled by an unrelated company is shared by two
+    /// identities and a lookup by ticker alone returns whichever claimed it last, e.g. sending excess reportable
+    /// income for the delisted fund to the pool of the fund that later reused its ticker.
+    /// </summary>
+    private static string GetCanonicalTicker(CorporateAction action, string ticker, ShareIdentityRegistry? shareIdentityRegistry) =>
+        shareIdentityRegistry is not null && action.ShareIdentity is not null && ticker == action.AssetName
+            ? action.CanonicalAssetName
+            : GetCanonicalTicker(ticker, shareIdentityRegistry);
 
     /// <summary>
     /// return all ImmutableLists of trades sorted by date

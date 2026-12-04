@@ -51,7 +51,9 @@ public record ExcessReportableIncome : CorporateAction, IChangeSection104
         return assumed;
     }
 
-    public override string Reason => $"{AssetName} excess reportable income ({IncomeType.GetDescription()}) of {Amount.BaseCurrencyAmount} on {Date:d}";
+    // Named by the pool the share is reported under: the entry itself is recorded under the ticker the share was
+    // held under at the reporting period end (e.g. "VWRLm" for the pool "VWRL").
+    public override string Reason => $"{CanonicalAssetName} excess reportable income ({IncomeType.GetDescription()}) of {Amount.BaseCurrencyAmount} on {Date:d}";
     public override AssetCategoryType AppliesToAssetCategoryType { get; } = AssetCategoryType.STOCK;
 
     public override MatchAdjustment TradeMatching(ITradeTaxCalculation trade1, ITradeTaxCalculation trade2, MatchAdjustment matchAdjustment)

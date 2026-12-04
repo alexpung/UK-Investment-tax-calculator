@@ -28,7 +28,8 @@ public record FundEqualisation : CorporateAction, IChangeSection104
     /// </summary>
     public DateTime? ReportingPeriodEndDate { get; init; }
 
-    public override string Reason => $"{AssetName} fund equalisation of {Amount.BaseCurrencyAmount} on {Date:d}" + (string.IsNullOrEmpty(RelatedEventDescription) ? "" : $" ({RelatedEventDescription})");
+    // Named by the pool the share is reported under, not the ticker the entry was recorded under.
+    public override string Reason => $"{CanonicalAssetName} fund equalisation of {Amount.BaseCurrencyAmount} on {Date:d}" + (string.IsNullOrEmpty(RelatedEventDescription) ? "" : $" ({RelatedEventDescription})");
 
     public override AssetCategoryType AppliesToAssetCategoryType { get; } = AssetCategoryType.STOCK;
 
