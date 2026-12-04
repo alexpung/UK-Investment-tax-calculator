@@ -40,12 +40,29 @@ public class ShareIdentityRegistry
         _identities.Clear();
         _identityByTicker.Clear();
         _identityByIsin.Clear();
+        List<TaxEvent> referenceEvents = [];
         foreach (TaxEvent taxEvent in taxEventList.Where(IsShareEvent))
         {
+            if (IsReferenceToShare(taxEvent))
+            {
+                referenceEvents.Add(taxEvent);
+                continue;
+            }
             RegisterSingleEvent(taxEvent);
         }
         ApplyManualLinks();
         IndexUniqueTickers();
+        if (referenceEvents.Count > 0)
+        {
+            foreach (TaxEvent taxEvent in referenceEvents)
+            {
+                RegisterReferenceEvent(taxEvent);
+            }
+            // A reference that matched no share created an identity of its own, which can clash with an existing
+            // name or be the target of a manual link.
+            ApplyManualLinks();
+            IndexUniqueTickers();
+        }
         foreach (TaxEvent taxEvent in taxEventList)
         {
             // Derivatives are explicitly cleared rather than left alone: resolving one would find the underlying
@@ -185,6 +202,51 @@ public class ShareIdentityRegistry
         (link.Reference == reference && link.LinkedReference == linkedReference) ||
         (link.Reference == linkedReference && link.LinkedReference == reference);
 
+    /// <summary>
+    /// Whether the event only refers to a share held elsewhere in the data rather than being evidence of the ticker
+    /// and ISIN the share traded under on that date. Such events are resolved once every observation is registered:
+    /// <list type="bullet">
+    /// <item>Excess reportable income, its income entry and fund equalisation are entered by the user against a
+    /// holding, under the name the app shows the pool by. That name may be a synthetic base symbol ("VWRL" for
+    /// "VWRLl" + "VWRLm") or a discriminated recycled ticker ("RCY (GB00RCYNEW02)") that never traded, and the date
+    /// is the fund distribution date: recording them as observations would rename the pool (an ERI under a fund's
+    /// old ticker making the old ticker current again) or, without an ISIN, create a separate empty identity that
+    /// takes the adjustment away from the real pool.</item>
+    /// <item>Any other event without an ISIN whose ticker has not been seen yet, e.g. a manually entered stock split
+    /// recorded under the displayed pool name.</item>
+    /// </list>
+    /// </summary>
+    private bool IsReferenceToShare(TaxEvent taxEvent) =>
+        IsUserEnteredFundIncomeEvent(taxEvent) ||
+        (string.IsNullOrEmpty(taxEvent.Isin) && !_identityByTicker.ContainsKey(taxEvent.AssetName));
+
+    private static bool IsUserEnteredFundIncomeEvent(TaxEvent taxEvent) => taxEvent is ExcessReportableIncome
+        or FundEqualisation
+        or Dividend { DividendType: DividendType.EXCESS_REPORTABLE_INCOME }
+        or InterestIncome { InterestType: InterestType.EXCESSREPORTABLEINCOME };
+
+    /// <summary>
+    /// Attach an event deferred by <see cref="IsReferenceToShare"/> to the share it refers to, by its ISIN if known,
+    /// otherwise by its ticker or any name the share is shown under. A name that is not one of the share's own
+    /// tickers is kept as an alias so the event matches the share's pool. An event that refers to no known share,
+    /// or that is an ordinary event naming a real ticker, is registered as an observation as usual.
+    /// </summary>
+    private void RegisterReferenceEvent(TaxEvent taxEvent)
+    {
+        string ticker = taxEvent.AssetName;
+        if (string.IsNullOrEmpty(ticker)) return;
+        ShareIdentity? identity = string.IsNullOrEmpty(taxEvent.Isin)
+            ? Resolve(ticker)
+            : _identityByIsin.GetValueOrDefault(taxEvent.Isin);
+        if (identity is null || (!IsUserEnteredFundIncomeEvent(taxEvent) && identity.Tickers.Contains(ticker)))
+        {
+            RegisterSingleEvent(taxEvent);
+            return;
+        }
+        identity.AddAlias(ticker);
+        _identityByTicker.TryAdd(ticker, identity);
+    }
+
     private void RegisterSingleEvent(TaxEvent taxEvent)
     {
         string ticker = taxEvent.AssetName;
@@ -251,6 +313,7 @@ public class ShareIdentityRegistry
         keep.MergeFrom(absorbed);
         _identities.Remove(absorbed);
         foreach (string ticker in absorbed.Tickers) _identityByTicker[ticker] = keep;
+        foreach (string alias in absorbed.Aliases) _identityByTicker[alias] = keep;
         foreach (string isin in absorbed.Isins) _identityByIsin[isin] = keep;
     }
 

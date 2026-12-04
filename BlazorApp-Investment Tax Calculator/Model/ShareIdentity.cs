@@ -13,6 +13,7 @@ public class ShareIdentity
     private readonly List<string> _tickers = [];
     private readonly List<string> _isins = [];
     private readonly List<string> _fullNames = [];
+    private readonly HashSet<string> _aliases = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _tickerLastSeen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _isinLastSeen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> _fullNameLastSeen = new(StringComparer.OrdinalIgnoreCase);
@@ -33,6 +34,14 @@ public class ShareIdentity
     /// Full company/fund name(s) when available from the imported data.
     /// </summary>
     public IReadOnlyList<string> FullNames => _fullNames;
+
+    /// <summary>
+    /// Names that refer to this share without being a ticker it was seen trading under, e.g. the name its pool is
+    /// shown under ("VWRL" for "VWRLl" + "VWRLm", or "RCY (GB00RCYNEW02)" for a recycled ticker) when a user entered
+    /// event such as fund equalisation was recorded against it. Kept apart from <see cref="Tickers"/> so they never
+    /// count as observations and cannot change which ticker is current.
+    /// </summary>
+    public IReadOnlyCollection<string> Aliases => _aliases;
 
     /// <summary>
     /// Every ticker/ISIN combination observed in the imported data with the date it was last seen, ordered from
@@ -115,7 +124,16 @@ public class ShareIdentity
     /// When the primary ticker is unambiguous it is matched anyway, because <see cref="UniqueTicker"/> equals it.
     /// </summary>
     public bool MatchesTicker(string ticker) =>
-        !string.IsNullOrEmpty(ticker) && (_tickers.Contains(ticker) || ticker == UniqueTicker);
+        !string.IsNullOrEmpty(ticker) && (_tickers.Contains(ticker) || _aliases.Contains(ticker) || ticker == UniqueTicker);
+
+    /// <summary>
+    /// Record a name that refers to this share without being an observed ticker. See <see cref="Aliases"/>.
+    /// </summary>
+    public void AddAlias(string alias)
+    {
+        if (string.IsNullOrEmpty(alias) || _tickers.Contains(alias)) return;
+        _aliases.Add(alias);
+    }
 
     public bool MatchesIsin(string isin) => !string.IsNullOrEmpty(isin) && _isins.Contains(isin);
 
@@ -143,6 +161,7 @@ public class ShareIdentity
     {
         if (string.IsNullOrEmpty(ticker)) return;
         if (!_tickers.Contains(ticker)) _tickers.Add(ticker);
+        _aliases.Remove(ticker);
         if (lastSeen is not null && lastSeen.Value > _tickerLastSeen.GetValueOrDefault(ticker, DateTime.MinValue))
         {
             _tickerLastSeen[ticker] = lastSeen.Value;
@@ -185,6 +204,7 @@ public class ShareIdentity
         }
         foreach (string isin in other._isins) AddIsin(isin, other.GetIsinLastSeen(isin));
         foreach (string fullName in other._fullNames) AddFullName(fullName, other.GetFullNameLastSeen(fullName));
+        foreach (string alias in other._aliases) AddAlias(alias);
         foreach (((string ticker, string isin), DateTime lastSeen) in other._tickerIsinLastSeen)
         {
             if (lastSeen > _tickerIsinLastSeen.GetValueOrDefault((ticker, isin), DateTime.MinValue))
