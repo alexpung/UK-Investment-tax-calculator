@@ -1,3 +1,4 @@
+using InvestmentTaxCalculator.Enumerations;
 using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.TaxEvents;
 using InvestmentTaxCalculator.Services;
@@ -16,6 +17,8 @@ public class JsonParseController(AssetTypeToLoadSetting assetTypeToLoadSetting, 
         ExportImportData? result = JsonSerializer.Deserialize(data, MyJsonContext.Default.ExportImportData);
         if (result == null) return resultFiltered;
         RemoveShortPositionPrefixFromFutureNames(result.FutureContractTrades);
+        RemoveSavedCalculationNotes(result.Trades);
+        RestoreFxTrades(result.Trades);
         if (result.ResidencyStatusRanges is { Count: > 0 })
         {
             residencyStatusRecord.Ranges = result.ResidencyStatusRanges;
@@ -44,6 +47,54 @@ public class JsonParseController(AssetTypeToLoadSetting assetTypeToLoadSetting, 
             {
                 trade.AssetName = trade.AssetName[FutureContractTrade.ShortPositionPrefix.Length..];
             }
+        }
+    }
+
+    /// <summary>
+    /// Start of the notes the option calculation adds to the underlying trade of an exercised or assigned option.
+    /// </summary>
+    private const string OptionPremiumNotePrefix = "Option premium adjustment due to ";
+
+    /// <summary>
+    /// Earlier versions saved a trade's description together with the notes the calculation added to it, so every export and import
+    /// added another copy of the notes. The notes are added again on every calculation, so remove the saved copies. Each note is on
+    /// its own line after the description and no broker or manual description contains this text.
+    /// </summary>
+    private static void RemoveSavedCalculationNotes(IEnumerable<Trade> trades)
+    {
+        foreach (Trade trade in trades)
+        {
+            string description = trade.SavedDescription;
+            int noteStart = description.StartsWith(OptionPremiumNotePrefix, StringComparison.Ordinal)
+                ? 0
+                : description.IndexOf("\n" + OptionPremiumNotePrefix, StringComparison.Ordinal);
+            if (noteStart < 0) continue;
+            trade.SavedDescription = description[..noteStart].TrimEnd('\r', '\n');
+        }
+    }
+
+    /// <summary>
+    /// Earlier versions saved FX trades as plain trades with the FX asset type. Restore them as <see cref="FxTrade"/> so they are
+    /// shown and edited as FX trades again.
+    /// </summary>
+    private static void RestoreFxTrades(List<Trade> trades)
+    {
+        for (int i = 0; i < trades.Count; i++)
+        {
+            Trade trade = trades[i];
+            if (trade.GetType() != typeof(Trade) || trade.AssetType != AssetCategoryType.FX) continue;
+            trades[i] = new FxTrade
+            {
+                AssetName = trade.AssetName,
+                Date = trade.Date,
+                Isin = trade.Isin,
+                AcquisitionDisposal = trade.AcquisitionDisposal,
+                Quantity = trade.Quantity,
+                GrossProceed = trade.GrossProceed,
+                SavedDescription = trade.SavedDescription,
+                Expenses = trade.Expenses,
+                TradeReason = trade.TradeReason,
+            };
         }
     }
 
