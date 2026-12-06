@@ -30,9 +30,9 @@ dotnet run --project "BlazorApp-Investment Tax Calculator/InvestmentTaxCalculato
 
 Notes:
 - The app requires the `wasm-tools` workload (`dotnet workload install wasm-tools`) to build/publish.
-- Playwright tests spin up the Blazor app themselves via `dotnet run` (see `PlaywrightTests/BlazorAppFixture.cs`) unless a `BASE_URL` env var points at an already-running instance (CI does this). They need the Chromium build matching the pinned `Microsoft.Playwright.NUnit` version (1.63.0), installed after building the project:
-  - Windows: `pwsh PlaywrightTests/bin/Debug/net10.0/playwright.ps1 install --with-deps`
-  - Linux (no `pwsh` needed): `PlaywrightTests/bin/Debug/net10.0/.playwright/node/linux-x64/node PlaywrightTests/bin/Debug/net10.0/.playwright/package/cli.js install chromium`
+- Playwright tests spin up the Blazor app themselves via `dotnet run` (see `PlaywrightTests/BlazorAppFixture.cs`) unless a `BASE_URL` env var points at an already-running instance (CI does this). They need the Chromium build matching the pinned `Microsoft.Playwright.NUnit` version (1.63.0), installed after building the test project with `dotnet build PlaywrightTests/PlaywrightTests.csproj --configuration Release`:
+  - Windows: `pwsh PlaywrightTests/bin/Release/net10.0/playwright.ps1 install --with-deps`
+  - Linux (no `pwsh` needed; the build copies only the Node binary for the host architecture, x64 or arm64): `PlaywrightTests/bin/Release/net10.0/.playwright/node/linux-*/node PlaywrightTests/bin/Release/net10.0/.playwright/package/cli.js install --with-deps chromium`. `--with-deps` installs Chromium's system libraries and needs root; drop it if they are already present.
   - Claude Code cloud containers already ship this exact build (Playwright 1.63 Chromium in `/opt/pw-browsers`), so no install is needed there; if the package version is bumped, the browser must be installed as above.
 - CI (`.github/workflows/main.yml`) runs on `windows-latest`: build → unit tests (with coverage) → Playwright tests → publish with `-p:GHPages=true` → deploy `dist/Web/wwwroot` to GitHub Pages on push to `master`.
 - Unit tests use xUnit + Shouldly (assertions) + NSubstitute (mocking).
