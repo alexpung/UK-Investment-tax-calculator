@@ -16,7 +16,7 @@
         <ManualEntryCommonFields Date="@_date"
                                  DateChanged="@OnDateChanged"
                                  AssetName="@_assetName"
-                                 AssetNameChanged="@OnAssetNameChanged"
+                                 AssetNameChanged="@((string value) => _assetName = value)"
                                  SelectedShareIdentityChanged="@OnShareSelected"
                                  AllowManualAssetNameInput="true"
                                  AssetCategoryFilter="@_assetCategoryFilter" />
@@ -34,6 +34,12 @@
                 @* Tells apart shares that traded under the same ticker, e.g. one recycled by an unrelated company. *@
                 <label class="form-label">ISIN (optional)</label>
                 <RadzenTextBox @bind-Value="@_isin" Placeholder="Optional ISIN" class="w-100" />
+                @if (LoadedIsinMayNotFit)
+                {
+                    <div class="form-text text-warning-emphasis">
+                        This ISIN was saved with the trade under @_loadedAssetName. Change or clear it if it does not belong to the new asset.
+                    </div>
+                }
             </div>
             <div class="col-md-3">
                 <label class="form-label">Description</label>
@@ -90,10 +96,10 @@
     private string _assetName = string.Empty;
     private string _isin = string.Empty;
     private ShareIdentity? _selectedShare;
-    // The ISIN this form filled in, for _selectedShare or from the trade being edited, to tell it apart from one the
-    // user typed, which is kept.
+    // The ISIN this form filled in for _selectedShare, to tell it apart from one the user typed or the trade being
+    // edited was saved with, which the form never changes.
     private string _autoIsin = string.Empty;
-    // The asset and ISIN of the trade being edited, to give the ISIN back if the user types the asset name back.
+    // The asset and ISIN of the trade being edited, to point out an ISIN that may no longer fit a changed asset.
     private string _loadedAssetName = string.Empty;
     private string _loadedIsin = string.Empty;
     private TradeType _tradeType = TradeType.ACQUISITION;
@@ -114,8 +120,15 @@
     private static readonly List<AssetCategoryType> _assetCategoryFilter = [AssetCategoryType.STOCK];
     private int? _loadedEditingTaxEventId;
     private bool IsEditing => EditingTaxEventId.HasValue;
-    // An ISIN the user typed is kept when the asset or date changes; one they cleared counts as none.
+    // An ISIN the user typed, or the trade being edited was saved with, is kept when the asset or date changes; one
+    // they cleared counts as none.
     private bool IsIsinTypedByUser => !string.IsNullOrWhiteSpace(_isin) && _isin != _autoIsin;
+    // The edited trade's ISIN is still there but the asset changed: the user decides whether it still applies.
+    private bool LoadedIsinMayNotFit => IsEditing && !string.IsNullOrEmpty(_loadedIsin) &&
+        string.Equals(_isin.Trim(), _loadedIsin, StringComparison.OrdinalIgnoreCase) &&
+        (_selectedShare is not null
+            ? !_selectedShare.MatchesIsin(_loadedIsin)
+            : !string.Equals(_assetName.Trim(), _loadedAssetName, StringComparison.Ordinal));
 
     private decimal GrossProceedInGbp => _grossProceedAmount * _grossProceedFxRate;
     private decimal CommissionInGbp => _commissionAmount * _commissionFxRate;
@@ -196,7 +209,8 @@
     /// <summary>
     /// A share picked from the list fills in its ISIN on the trade date, so the trade joins that share even when
     /// another share traded under the same ticker. Typing a name instead takes that ISIN away again, so the typed
-    /// asset is not saved with the ISIN of the share picked before; an ISIN the user typed is left alone.
+    /// asset is not saved with the ISIN of the share picked before. An ISIN the user typed, or the trade being edited
+    /// was saved with, is never changed.
     /// </summary>
     private void OnShareSelected(ShareIdentity? share)
     {
@@ -206,21 +220,6 @@
             ? string.Empty
             : ShareIdentityRegistry.FindShareReferenceAt(share, TaxEventLists.AllEvents, _date)?.Isin ?? string.Empty;
         if (!userTypedIsin) _isin = _autoIsin;
-    }
-
-    /// <summary>
-    /// When editing, the trade's ISIN goes with its asset: typing another name takes it away (see
-    /// <see cref="OnShareSelected"/>), and typing the trade's own name back gives it back.
-    /// </summary>
-    private void OnAssetNameChanged(string value)
-    {
-        _assetName = value;
-        if (IsEditing && _selectedShare is null && !IsIsinTypedByUser &&
-            string.Equals(value.Trim(), _loadedAssetName, StringComparison.Ordinal))
-        {
-            _autoIsin = _loadedIsin;
-            _isin = _loadedIsin;
-        }
     }
 
     /// <summary>
@@ -274,8 +273,8 @@
         _assetName = trade.AssetName;
         _isin = trade.Isin;
         _selectedShare = null;
-        // Loaded with the asset, so changing the asset takes it away, as for an ISIN filled in for a picked share.
-        _autoIsin = trade.Isin;
+        // The trade's own ISIN, which the form never changes; LoadedIsinMayNotFit points it out if the asset changes.
+        _autoIsin = string.Empty;
         _loadedAssetName = trade.AssetName;
         _loadedIsin = trade.Isin;
         _tradeType = trade.AcquisitionDisposal;
