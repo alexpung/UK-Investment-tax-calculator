@@ -8,16 +8,63 @@ using InvestmentTaxCalculator.Services;
 namespace UnitTest.Test.Services;
 
 /// <summary>
-/// Two unrelated funds traded as RCY (a recycled ticker). An ERI or equalisation saved by an older version under the
-/// bare ticker RCY without an ISIN cannot be assigned to either, so it is removed and the user told to add it again.
+/// Two unrelated funds traded as RCY (a recycled ticker). A trade, ERI or equalisation recorded under the bare ticker
+/// RCY without an ISIN cannot be assigned to either, so it is removed and the user told to add it again.
 /// </summary>
-public class AmbiguousFundIncomeEntryRemoverTest
+public class AmbiguousTickerEntryRemoverTest
 {
     private const string OldIsin = "GB00RCYOLD01";
     private const string NewIsin = "GB00RCYNEW02";
 
     private static Trade OldFundBuy() => CreateTrade("RCY", OldIsin, new DateTime(2021, 1, 12), 400, 4000m);
     private static Trade NewFundBuy() => CreateTrade("RCY", NewIsin, new DateTime(2023, 3, 5), 300, 15000m);
+
+    [Fact]
+    public void TestTradeWithoutIsinUnderRecycledTickerIsRemoved()
+    {
+        Trade manualSell = CreateTrade("RCY", string.Empty, new DateTime(2022, 6, 1), 100, 1500m) with { AcquisitionDisposal = TradeType.DISPOSAL };
+        Trade oldFundBuy = OldFundBuy();
+        Trade newFundBuy = NewFundBuy();
+        TaxEventLists lists = CreateLists(oldFundBuy, newFundBuy, manualSell);
+
+        List<string> messages = Remove(lists, out _);
+
+        lists.Trades.ShouldBe([oldFundBuy, newFundBuy], ignoreOrder: true);
+        string message = messages.ShouldHaveSingleItem();
+        message.ShouldStartWith($"Removed the trade selling 100 RCY on {manualSell.Date:d} for £1,500.00.");
+        message.ShouldContain("ticker of two different shares");
+        message.ShouldContain(OldIsin);
+        message.ShouldContain(NewIsin);
+        message.ShouldEndWith("Add it again on the Add Manual Entries page, with the ISIN of the share it was for.");
+    }
+
+    [Fact]
+    public void TestRemovedTradeChangesNeitherFund()
+    {
+        // Before removal the 2022 sale was matched against whichever fund the ISIN-less trade joined, even one
+        // bought only in 2023. After removal each pool holds only its own fund's trades.
+        Trade manualSell = CreateTrade("RCY", string.Empty, new DateTime(2022, 6, 1), 100, 1500m) with { AcquisitionDisposal = TradeType.DISPOSAL };
+        TaxEventLists lists = CreateLists(OldFundBuy(), NewFundBuy(), manualSell);
+
+        Remove(lists, out ShareIdentityRegistry registry);
+        UkSection104Pools pools = Calculate(lists, registry);
+
+        pools.GetExistingOrInitialise($"RCY ({OldIsin})").Quantity.ShouldBe(400m);
+        pools.GetExistingOrInitialise($"RCY ({NewIsin})").Quantity.ShouldBe(300m);
+    }
+
+    [Fact]
+    public void TestTradeAddedAgainWithItsIsinJoinsThatFund()
+    {
+        Trade manualSell = CreateTrade("RCY", OldIsin, new DateTime(2022, 6, 1), 100, 1500m) with { AcquisitionDisposal = TradeType.DISPOSAL };
+        TaxEventLists lists = CreateLists(OldFundBuy(), NewFundBuy(), manualSell);
+
+        Remove(lists, out ShareIdentityRegistry registry).ShouldBeEmpty();
+        UkSection104Pools pools = Calculate(lists, registry);
+
+        pools.GetExistingOrInitialise($"RCY ({OldIsin})").Quantity.ShouldBe(300m);
+        pools.GetExistingOrInitialise($"RCY ({NewIsin})").Quantity.ShouldBe(300m);
+    }
 
     [Fact]
     public void TestEriWithoutIsinUnderRecycledTickerIsRemovedWithItsIncomeEntry()
@@ -162,6 +209,7 @@ public class AmbiguousFundIncomeEntryRemoverTest
 
         Remove(lists, out ShareIdentityRegistry registry).ShouldBeEmpty();
 
+        lists.Trades.Count.ShouldBe(2);
         UkSection104 pool = Calculate(lists, registry).GetSection104s().ShouldHaveSingleItem();
         pool.Quantity.ShouldBe(500m);
         pool.AcquisitionCostInBaseCurrency.Amount.ShouldBe(5200m); // 1000 + 4000 + 200
@@ -186,7 +234,7 @@ public class AmbiguousFundIncomeEntryRemoverTest
     {
         registry = new ShareIdentityRegistry();
         registry.RegisterEvents(lists.AllEvents);
-        return AmbiguousFundIncomeEntryRemover.RemoveAmbiguousEntries(lists, registry);
+        return AmbiguousTickerEntryRemover.RemoveAmbiguousEntries(lists, registry);
     }
 
     /// <summary>

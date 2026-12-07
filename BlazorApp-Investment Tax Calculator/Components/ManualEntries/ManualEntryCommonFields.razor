@@ -1,5 +1,6 @@
 @using InvestmentTaxCalculator.Components
 @using InvestmentTaxCalculator.Enumerations
+@using InvestmentTaxCalculator.Model
 
 <div class="row g-3">
     <div class="col-md-4">
@@ -11,6 +12,7 @@
         <label class="form-label">@AssetLabel</label>
         <AssetNameSelector Value="@AssetName"
                            ValueChanged="@AssetNameChanged"
+                           SelectedShareIdentityChanged="@SelectedShareIdentityChanged"
                            AllowManualAssetNameInput="@AllowManualAssetNameInput"
                            AssetCategoryFilter="@AssetCategoryFilter"
                            Placeholder="@AssetPlaceholder" />
@@ -23,6 +25,12 @@
 
     [Parameter] public string AssetName { get; set; } = string.Empty;
     [Parameter] public EventCallback<string> AssetNameChanged { get; set; }
+
+    /// <summary>
+    /// Raised with the share identity of the pool picked from the list (null for a name typed in), before
+    /// <see cref="AssetNameChanged"/>.
+    /// </summary>
+    [Parameter] public EventCallback<ShareIdentity?> SelectedShareIdentityChanged { get; set; }
 
     [Parameter] public string DateLabel { get; set; } = "Date";
     [Parameter] public string DatePlaceholder { get; set; } = "Select date";

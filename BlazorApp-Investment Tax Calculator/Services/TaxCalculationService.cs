@@ -55,10 +55,11 @@ public class TaxCalculationService(
             // Refresh share identities so events added since import (e.g. manual entries and corporate actions
             // entered in the UI) are matched by share identity during the calculation.
             shareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);
-            // ERI/equalisation without an ISIN cannot tell apart two shares with different ISINs that traded under the
-            // same ticker (typically entries saved by older versions, before the second share's data was imported). Applying them to whichever share was imported last could adjust the wrong holding, so
-            // they are removed and the user is asked to add them again.
-            List<string> removedEntryMessages = AmbiguousFundIncomeEntryRemover.RemoveAmbiguousEntries(taxEventLists, shareIdentityRegistry);
+            // A trade, ERI or equalisation without an ISIN cannot tell apart two shares with different ISINs that traded
+            // under the same ticker (typically an entry added by hand, or saved before the second share's data was imported).
+            // Applying it to whichever share was registered first or last could change the wrong holding, so it is removed
+            // and the user is asked to add it again.
+            List<string> removedEntryMessages = AmbiguousTickerEntryRemover.RemoveAmbiguousEntries(taxEventLists, shareIdentityRegistry);
             if (removedEntryMessages.Count > 0)
             {
                 shareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);

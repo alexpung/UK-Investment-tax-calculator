@@ -5,22 +5,23 @@ using InvestmentTaxCalculator.Model.TaxEvents;
 namespace InvestmentTaxCalculator.Services;
 
 /// <summary>
-/// Removes excess reportable income (ERI) and fund equalisation entries that cannot be assigned to a holding: they
-/// carry no ISIN and are recorded under a ticker that more than one share has traded under (a ticker recycled by an
-/// unrelated company). Such an entry would otherwise be applied to whichever of those shares happened to be imported
-/// last, silently uplifting or reducing the cost of the wrong holding.
+/// Removes entries that cannot be assigned to a holding: they carry no ISIN and are recorded under a ticker that more
+/// than one share has traded under (a ticker recycled by an unrelated company). Such an entry would otherwise be
+/// applied to whichever of those shares happened to be imported first or last, silently changing the wrong holding.
+/// Affected are trades, and the excess reportable income (ERI) and fund equalisation entries the user adds.
 ///
-/// Only a ticker shared by two shares with different ISINs is ambiguous: an ISIN-less trade always joins the share
-/// already known under its ticker, so a fund only ever traded without an ISIN has its ticker to itself, and its
-/// ISIN-less entries (which the ERI and equalisation pages save for it) are kept. The pages record the fund's ISIN
-/// whenever it has one, so in practice this affects entries saved by older versions, before the second share's data
-/// was imported. The user is told what was removed so they can add the entry again, choosing the fund from the list.
+/// Only a ticker shared by two shares with different ISINs is ambiguous: an ISIN-less entry always joins the share
+/// already known under its ticker, so a share only ever traded without an ISIN has its ticker to itself, and its
+/// ISIN-less entries are kept. Broker imports record ISINs, so in practice this affects entries added by hand or saved
+/// by older versions before the second share's data was imported. The user is told what was removed so they can add
+/// the entry again in a way that identifies the share: a trade with its ISIN, an ERI or equalisation by choosing the
+/// fund from the list.
 ///
 /// Removal undoes everything the entry did when it was added, so adding it again does not double count:
 /// an ERI's income entry (added with it) is removed with it, and the amount an equalisation deducted from an income
 /// event is added back to that event.
 /// </summary>
-public static class AmbiguousFundIncomeEntryRemover
+public static class AmbiguousTickerEntryRemover
 {
     /// <summary>
     /// Remove the ambiguous entries from <paramref name="taxEventLists"/>. <paramref name="shareIdentityRegistry"/>
@@ -29,9 +30,21 @@ public static class AmbiguousFundIncomeEntryRemover
     public static List<string> RemoveAmbiguousEntries(TaxEventLists taxEventLists, ShareIdentityRegistry shareIdentityRegistry)
     {
         List<string> messages = [];
+        bool IsAmbiguous(TaxEvent entry) =>
+            string.IsNullOrEmpty(entry.Isin) && shareIdentityRegistry.GetSharesTradedAs(entry.AssetName).Count > 1;
+
+        // Options and futures are kept in their own lists and named by contract, not by the underlying's ticker.
+        foreach (Trade trade in taxEventLists.Trades.Where(IsAmbiguous).OrderBy(trade => trade.Date).ToList())
+        {
+            taxEventLists.Trades.Remove(trade);
+            string action = trade.AcquisitionDisposal == TradeType.ACQUISITION ? "buying" : "selling";
+            messages.Add($"Removed the trade {action} {trade.Quantity} {trade.AssetName} on {trade.Date:d} for {trade.GrossProceed.Amount}. " +
+                $"{DescribeAmbiguity(trade, shareIdentityRegistry)} Add it again on the Add Manual Entries page, with the ISIN of the share it was for.");
+        }
+
         List<CorporateAction> ambiguousEntries = [.. taxEventLists.CorporateActions
             .Where(action => action is ExcessReportableIncome or FundEqualisation)
-            .Where(action => string.IsNullOrEmpty(action.Isin) && shareIdentityRegistry.GetSharesTradedAs(action.AssetName).Count > 1)];
+            .Where(IsAmbiguous)];
 
         // ERI first: an equalisation can reduce the income entry of an ERI removed here, and then has nothing to restore.
         foreach (ExcessReportableIncome eri in ambiguousEntries.OfType<ExcessReportableIncome>())
@@ -60,7 +73,7 @@ public static class AmbiguousFundIncomeEntryRemover
 
     private const string AddAgainInstruction = "Add it again on the ERI and Equalisation page.";
 
-    private static string DescribeAmbiguity(CorporateAction entry, ShareIdentityRegistry shareIdentityRegistry)
+    private static string DescribeAmbiguity(TaxEvent entry, ShareIdentityRegistry shareIdentityRegistry)
     {
         IReadOnlyList<ShareIdentity> shares = shareIdentityRegistry.GetSharesTradedAs(entry.AssetName);
         // Told apart by ISIN; a share without one (not normally possible here) by the name it is reported under.
