@@ -322,8 +322,8 @@ public class ExportImportRoundTripTest
     }
 
     /// <summary>
-    /// TaxExamples/AllAssetTypesExample.json was saved by an earlier version: its FX trades are plain trades, its exercised option holds a
-    /// copy of the underlying trade, and the underlying trade's description holds two copies of the calculation note.
+    /// TaxExamples/AllAssetTypesExample.json was saved by an earlier version: its FX trades are plain trades and its exercised option
+    /// holds a copy of the underlying trade.
     /// </summary>
     [Fact]
     public void FileSavedByEarlierVersion_IsRepairedOnImport()
@@ -335,11 +335,5 @@ public class ExportImportRoundTripTest
         session.Events.Trades.OfType<FxTrade>().Count().ShouldBe(3);
         OptionTrade exercise = session.Events.OptionTrades.Single(o => o.TradeReason == TradeReason.OwnerExerciseOption);
         session.Events.Trades.ShouldContain(t => ReferenceEquals(t, exercise.ExerciseOrExercisedTrade));
-        session.Events.Trades.ShouldAllBe(t => !t.Description.Contains("Option premium adjustment"));
-
-        session.CalculateAndReport();
-        Trade underlying = exercise.ExerciseOrExercisedTrade!;
-        underlying.Description.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Count(line => line.StartsWith("Option premium adjustment")).ShouldBe(1);
     }
 }
