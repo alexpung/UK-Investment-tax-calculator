@@ -1,3 +1,4 @@
+using InvestmentTaxCalculator.Enumerations;
 using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.TaxEvents;
 using InvestmentTaxCalculator.Services;
@@ -16,6 +17,7 @@ public class JsonParseController(AssetTypeToLoadSetting assetTypeToLoadSetting, 
         ExportImportData? result = JsonSerializer.Deserialize(data, MyJsonContext.Default.ExportImportData);
         if (result == null) return resultFiltered;
         RemoveShortPositionPrefixFromFutureNames(result.FutureContractTrades);
+        RestoreFxTrades(result.Trades);
         if (result.ResidencyStatusRanges is { Count: > 0 })
         {
             residencyStatusRecord.Ranges = result.ResidencyStatusRanges;
@@ -44,6 +46,31 @@ public class JsonParseController(AssetTypeToLoadSetting assetTypeToLoadSetting, 
             {
                 trade.AssetName = trade.AssetName[FutureContractTrade.ShortPositionPrefix.Length..];
             }
+        }
+    }
+
+    /// <summary>
+    /// Earlier versions saved FX trades as plain trades with the FX asset type. Restore them as <see cref="FxTrade"/> so they are
+    /// shown and edited as FX trades again.
+    /// </summary>
+    private static void RestoreFxTrades(List<Trade> trades)
+    {
+        for (int i = 0; i < trades.Count; i++)
+        {
+            Trade trade = trades[i];
+            if (trade.GetType() != typeof(Trade) || trade.AssetType != AssetCategoryType.FX) continue;
+            trades[i] = new FxTrade
+            {
+                AssetName = trade.AssetName,
+                Date = trade.Date,
+                Isin = trade.Isin,
+                AcquisitionDisposal = trade.AcquisitionDisposal,
+                Quantity = trade.Quantity,
+                GrossProceed = trade.GrossProceed,
+                SavedDescription = trade.SavedDescription,
+                Expenses = trade.Expenses,
+                TradeReason = trade.TradeReason,
+            };
         }
     }
 

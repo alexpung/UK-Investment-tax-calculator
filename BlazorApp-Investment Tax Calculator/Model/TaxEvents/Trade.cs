@@ -2,10 +2,19 @@
 using InvestmentTaxCalculator.Model.Interfaces;
 
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace InvestmentTaxCalculator.Model.TaxEvents;
 
+/// <summary>
+/// Polymorphic so an <see cref="FxTrade"/> in the trade list keeps its type through "Export data for future import".
+/// A plain trade is written without a type discriminator, so files saved before this was added still import.
+/// </summary>
+[JsonPolymorphic]
+[JsonDerivedType(typeof(Trade))]
+[JsonDerivedType(typeof(FxTrade), "fx")]
 public record Trade : TaxEvent, ITextFilePrintable
 {
     public virtual AssetCategoryType AssetType { get; set; } = AssetCategoryType.STOCK;
@@ -40,7 +49,20 @@ public record Trade : TaxEvent, ITextFilePrintable
         }
     }
     private string _description = string.Empty;
+    /// <summary>
+    /// The trade's description followed by notes added by the calculation (see <see cref="TradeEvents"/>).
+    /// Not saved: the calculation notes are added again on every calculation, see <see cref="SavedDescription"/>.
+    /// </summary>
+    [JsonIgnore]
     public string Description { get => GetDescription(); set { _description = value; } }
+
+    /// <summary>
+    /// The description as imported or entered, without the calculation notes, which is what an exported file saves.
+    /// Saved under the name "Description" so files saved before this property was added still import.
+    /// </summary>
+    [JsonPropertyName("Description")]
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public string SavedDescription { get => _description; set { _description = value; } }
     /// <summary>
     /// <para> positive = charge: take money from you. </para>
     /// <para> negative = rebate: give you money </para>
@@ -72,6 +94,10 @@ public record Trade : TaxEvent, ITextFilePrintable
 
     public override string ToSummaryString() => $"Trade: {AssetName} ({Date.ToShortDateString()}) - {Quantity} {AcquisitionDisposal}";
 
+    /// <summary>
+    /// Adjustments added by the calculation (e.g. option premium rollovers). Worked out again on every calculation, so not saved.
+    /// </summary>
+    [JsonIgnore]
     public List<ITradeEvent> TradeEvents { get; private set; } = [];
     public string GetExpensesExplanation()
     {
