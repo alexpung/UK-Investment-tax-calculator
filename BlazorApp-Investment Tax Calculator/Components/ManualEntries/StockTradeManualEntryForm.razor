@@ -14,7 +14,7 @@
     </div>
     <div class="card-body">
         <ManualEntryCommonFields Date="@_date"
-                                 DateChanged="@((DateTime value) => _date = value)"
+                                 DateChanged="@OnDateChanged"
                                  AssetName="@_assetName"
                                  AssetNameChanged="@((string value) => _assetName = value)"
                                  SelectedShareIdentityChanged="@OnShareSelected"
@@ -90,6 +90,8 @@
     private string _assetName = string.Empty;
     private string _isin = string.Empty;
     private ShareIdentity? _selectedShare;
+    // The ISIN this form filled in for _selectedShare, to tell it apart from one the user typed, which is kept.
+    private string _autoIsin = string.Empty;
     private TradeType _tradeType = TradeType.ACQUISITION;
     private decimal _quantity = 1m;
     private decimal _grossProceedAmount;
@@ -184,14 +186,33 @@
 
     /// <summary>
     /// A share picked from the list fills in its ISIN on the trade date, so the trade joins that share even when
-    /// another share traded under the same ticker.
+    /// another share traded under the same ticker. Typing a name instead takes that ISIN away again, so the typed
+    /// asset is not saved with the ISIN of the share picked before; an ISIN the user typed is left alone.
     /// </summary>
     private void OnShareSelected(ShareIdentity? share)
     {
         _selectedShare = share;
         if (share is not null)
         {
-            _isin = ShareIdentityRegistry.FindShareReferenceAt(share, TaxEventLists.AllEvents, _date)?.Isin ?? string.Empty;
+            _autoIsin = ShareIdentityRegistry.FindShareReferenceAt(share, TaxEventLists.AllEvents, _date)?.Isin ?? string.Empty;
+            _isin = _autoIsin;
+            return;
+        }
+        if (_isin == _autoIsin) _isin = string.Empty;
+        _autoIsin = string.Empty;
+    }
+
+    /// <summary>
+    /// The ISIN filled in for the picked share is the one it had on the trade date (it can change, e.g. after a Newco
+    /// insertion the user linked), so it follows the date unless the user typed their own.
+    /// </summary>
+    private void OnDateChanged(DateTime date)
+    {
+        _date = date;
+        if (_selectedShare is not null && _isin == _autoIsin)
+        {
+            _autoIsin = ShareIdentityRegistry.FindShareReferenceAt(_selectedShare, TaxEventLists.AllEvents, _date)?.Isin ?? string.Empty;
+            _isin = _autoIsin;
         }
     }
 
@@ -232,6 +253,7 @@
         _assetName = trade.AssetName;
         _isin = trade.Isin;
         _selectedShare = null;
+        _autoIsin = string.Empty;
         _tradeType = trade.AcquisitionDisposal;
         _quantity = trade.Quantity;
         _grossProceedAmount = trade.GrossProceed.Amount.Amount;
@@ -297,6 +319,7 @@
         _assetName = string.Empty;
         _isin = string.Empty;
         _selectedShare = null;
+        _autoIsin = string.Empty;
         _quantity = 1m;
         _grossProceedAmount = 0m;
         _grossProceedFxRate = 1m;
