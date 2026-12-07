@@ -1,0 +1,307 @@
+@page "/HowItWorks/broker-statements"
+@using InvestmentTaxCalculator.Components
+
+<HowItWorksGuideLayout PageAddress="HowItWorks/broker-statements">
+    <ChildContent>
+        <div class="section">
+            <p>
+                The app reads statements from a handful of brokers, plus sessions it exported itself. Each format carries
+                different information, so how complete your figures are depends on which broker the file came from. This
+                guide lists what each importer reads, what it skips, and what you need to add yourself. Anything a file does
+                not contain can be added on the <a href="AddTradePage" class="link-styled">Add Manual Entries</a> and
+                <a href="corporate-actions" class="link-styled">Corporate Actions and Events</a> pages.
+            </p>
+            <table class="table table-sm">
+                <thead>
+                    <tr><th>What is imported</th><th>Interactive Brokers XML</th><th>Trading 212 CSV</th><th>Freetrade CSV</th><th>interactive investor CSV</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Share and ETF trades</td><td>Yes, in the trade currency, with fees itemised</td><td>Yes, GBP total only</td><td>Yes, GBP total only</td><td>Yes, GBP total only</td></tr>
+                    <tr><td>Funds reported as "FUND"</td><td>Yes, as funds</td><td colspan="3">Every trade is imported as a stock</td></tr>
+                    <tr><td>Options and option cash settlements</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+                    <tr><td>Futures</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+                    <tr><td>Foreign currency gains</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+                    <tr><td>Dividends</td><td>Yes, in the paid currency</td><td>Yes, in GBP</td><td>Yes, in GBP</td><td>Yes, in GBP</td></tr>
+                    <tr><td>Withholding tax</td><td>Yes</td><td>Yes</td><td>Yes</td><td>No</td></tr>
+                    <tr><td>Dividend country</td><td>From the ISIN</td><td>From the ISIN</td><td>From the ISIN</td><td>Unknown (no ISIN in the file)</td></tr>
+                    <tr><td>Interest on cash</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+                    <tr><td>Bond coupons and accrued interest</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+                    <tr><td>Stock splits</td><td>Yes</td><td>No</td><td>No</td><td>No</td></tr>
+                    <tr><td>Return of capital</td><td>Yes</td><td>Yes</td><td>No</td><td>No</td></tr>
+                    <tr><td>Takeovers, spin-offs and other corporate actions</td><td colspan="4">No, enter them manually</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title" id="recognising-files">How a file is recognised</h2>
+            <ul>
+                <li>
+                    Each file is read in your browser and offered to each importer in turn: Interactive Brokers XML, then the
+                    app's own JSON, then Freetrade, Trading 212 and interactive investor CSV. The first one that recognises
+                    the file reads it. A file that none of them recognises is reported as "Cannot find suitable parser".
+                </li>
+                <li>
+                    An XML file is recognised as an Interactive Brokers Flex Query if it has a <code>FlexQueryResponse</code>
+                    with <code>FlexStatements</code>. A regular IBKR activity statement, or a Flex Query saved as CSV or
+                    text, is not.
+                </li>
+                <li>
+                    A CSV file is recognised by its column headers. Brokers rename columns from time to time, so if the
+                    headers are not recognised you are asked which broker the file is from and which column holds each
+                    value. The app remembers your choice for other files with the same columns until you reload the page.
+                    interactive investor's headers are generic, so its file is only recognised automatically if every one of
+                    its columns is present.
+                </li>
+                <li>
+                    The "Load Options" on the <a href="MainCalculatorPage" class="link-styled">Import data</a> page, for
+                    example to leave out funds or foreign currency, apply to Interactive Brokers and JSON files. Trades and
+                    income from CSV files are always loaded.
+                </li>
+                <li>
+                    If a file contains entries you have already imported, you are asked whether to skip them. If it repeats
+                    more than 10 entries, the whole file is rejected, as it has most likely been imported already.
+                </li>
+                <li>
+                    Dividends whose country cannot be worked out are listed in a warning after the import, so you can
+                    check them on the <a href="DividendDataPage" class="link-styled">Dividend/Income Data</a> page.
+                </li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title" id="interactive-brokers">Interactive Brokers (Flex Query XML)</h2>
+            <p>
+                This is the most complete importer. Set the account's base currency to GBP, because the exchange rates in
+                the file (<code>fxRateToBase</code>) are read as rates to sterling. The README lists the sections, fields and
+                settings the Flex Query needs. If a required field is missing, the import stops with a message naming it.
+            </p>
+            <h3 class="h5">What is read</h3>
+            <ul>
+                <li>
+                    <strong>Trades</strong> (level of detail "Orders"): asset category <code>STK</code> as stocks,
+                    <code>FUND</code> as funds, <code>OPT</code>, <code>FOP</code> and <code>FSFOP</code> as options, and
+                    <code>FUT</code> as futures. Commission and taxes are kept as separate fees, in their own currency. The
+                    Notes/Codes field tells an ordered trade apart from an option exercise ("Ex"), assignment ("A") or
+                    expiry ("Ep").
+                </li>
+                <li>
+                    <strong>Cash Transactions</strong> (level of detail "Detail"): dividends, payments in lieu of dividends
+                    and withholding tax, dated by their settle date. A row whose description contains "Return of Capital"
+                    becomes a <a href="HowItWorks/return-of-capital" class="link-styled">return of capital</a> instead of a
+                    dividend. The dividend's country comes from the first two letters of its ISIN, except that a description
+                    containing "US TAX" or "CA TAX" sets it to the United States or Canada.
+                </li>
+                <li>
+                    <strong>Corporate Actions</strong>: forward ("FS") and reverse ("RS") stock splits whose description
+                    has a ratio such as "SPLIT 4 FOR 1".
+                </li>
+                <li>
+                    <strong>Statement of Funds</strong> (level of detail "Currency"):
+                    <ul>
+                        <li>
+                            Every movement of a currency other than sterling becomes a purchase (money in) or sale (money
+                            out) of that <a href="HowItWorks/foreign-currency" class="link-styled">foreign currency</a>,
+                            valued with the file's daily conversion rate. This includes trades, dividends, interest and fees
+                            paid in that currency, not only currency conversions. Internal "System Transfer" lines and
+                            zero amounts are left out.
+                        </li>
+                        <li>
+                            Broker interest received (as savings interest from the UK), margin interest paid, bond coupons,
+                            and accrued interest bought or sold with bonds. See
+                            <a href="HowItWorks/interest" class="link-styled">Interest and bond income</a>.
+                        </li>
+                        <li>Cash settlements of exercised or assigned index options.</li>
+                    </ul>
+                </li>
+            </ul>
+            <h3 class="h5">What is not read</h3>
+            <ul>
+                <li>
+                    Trades in other asset categories, such as bonds, warrants, CFDs and cryptocurrency, are not imported.
+                    Interest on bonds is imported, but buying and selling the bonds themselves is not.
+                </li>
+                <li>
+                    Corporate actions other than splits, such as takeovers, mergers, spin-offs and rights issues, are not
+                    imported. A split whose description has no ratio in a recognised form is skipped without a warning, so
+                    check that every split you expect appears on the Corporate Actions and Events page.
+                </li>
+                <li>
+                    An imported split is assumed to have no cash in lieu of fractions. If you received any, add it to the
+                    split as described in <a href="HowItWorks/stock-splits" class="link-styled">Stock splits</a>.
+                </li>
+                <li>
+                    Futures settled by delivery are not supported, and only cash settlements of <code>OPT</code> options are
+                    read.
+                </li>
+                <li>
+                    Trade times are used as IBKR writes them, without converting time zones. A trade near midnight can fall
+                    on a different UK date.
+                </li>
+            </ul>
+            <h3 class="h5">Checks when importing</h3>
+            <ul>
+                <li>
+                    Every option exercise or assignment must have a matching share trade on the same day, or a matching cash
+                    settlement. If one is missing the import reports it, as a trade has most likely been left out of the
+                    files.
+                </li>
+                <li>
+                    All trades of the same option must have the same multiplier.
+                </li>
+                <li>
+                    If the <code>ConversionRates</code> section is missing, or has no rate for a currency on a day with a
+                    Statement of Funds movement, the import fails with "No fx rate found".
+                </li>
+                <li>
+                    Dates must be in the <code>dd-MMM-yy</code> or <code>dd-MMM-yyyy</code> format, with a time in
+                    <code>HH:mm:ss</code> or <code>HHmmss</code>.
+                </li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title" id="trading-212">Trading 212 (CSV)</h2>
+            <p>
+                Use the history export of an Invest account whose currency is sterling: the file looks the same for a Stocks
+                ISA, so make sure you only import the taxable account. Trading 212 publishes no specification for this
+                file, so the importer follows what is known from real exports.
+            </p>
+            <ul>
+                <li>
+                    <strong>Trades:</strong> market, limit, stop and stop-limit buys and sells. The sterling total already
+                    includes the FX fee, stamp duty and French transaction tax, so it is used as the allowable cost or the
+                    net proceeds, and the fees are not itemised. A total in a currency other than sterling stops the import.
+                </li>
+                <li>
+                    <strong>Times</strong> are in UTC in the file and are converted to UK time, so the same-day and 30-day
+                    rules and tax years use UK dates.
+                </li>
+                <li>
+                    <strong>Dividends:</strong> the file's total is net of withholding tax, so the app adds the withholding
+                    tax back and records the gross dividend and the tax separately. Withholding tax in a foreign currency is
+                    converted at the rate implied by the row itself (the net dividend in that currency against the sterling
+                    total). "Manufactured" dividends are recorded as payments in lieu.
+                </li>
+                <li>
+                    <strong>Special distributions:</strong> an interest distribution from a bond fund is recorded as
+                    interest income, and its withholding tax is not recorded as foreign tax paid. A return of capital
+                    reduces the cost of the holding. Property income distributions from REITs and "tax exempted" dividends
+                    are imported as ordinary dividends with a warning, as they may need correcting.
+                </li>
+                <li><strong>Interest on cash</strong> is recorded as savings interest.</li>
+                <li>
+                    <strong>Not imported, with a warning:</strong> rows such as stock split open/close, spin-offs, stock
+                    distributions, transfers in and out, lending interest, dividend adjustments and ADR fees. Enter them
+                    manually if they matter.
+                </li>
+                <li>
+                    <strong>Not imported, without a warning:</strong> deposits, withdrawals, currency conversions and card
+                    spending, which have no tax effect here. Gains on foreign currency are therefore not calculated.
+                </li>
+                <li>
+                    A sell with a zero total is how Trading 212 records shares given up in a takeover. It is skipped with a
+                    warning, and you should enter the
+                    <a href="HowItWorks/takeovers-and-spin-offs" class="link-styled">takeover</a> manually. A buy with a
+                    zero total is kept so later sales still have shares to match.
+                </li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title" id="freetrade">Freetrade (CSV)</h2>
+            <ul>
+                <li>
+                    Only three kinds of row are read: <code>ORDER</code> (buys and sells), <code>DIVIDEND</code> and
+                    <code>INTEREST_FROM_CASH</code>. Every other row, including any corporate action, is skipped without a
+                    warning.
+                </li>
+                <li>
+                    Trades use the sterling "Total Amount" as the cost or proceeds, with no fees itemised.
+                </li>
+                <li>
+                    Each dividend is recorded as two entries: the "Total Amount" as the dividend, and the "Dividend Withheld
+                    Tax Amount" as withholding tax, both in sterling and dated on the dividend pay date. If the file has
+                    dividends, those two columns must be present. Check the totals against Freetrade's tax statement.
+                </li>
+                <li>Interest from cash is recorded as savings interest.</li>
+                <li>
+                    Timestamps are used as written, without converting time zones, so a trade near midnight can fall on a
+                    different UK date.
+                </li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title" id="interactive-investor">interactive investor (CSV, experimental)</h2>
+            <p>
+                This importer was written from the documented layout of the transaction history export and has not been
+                checked against many real files. Export the trading account only, not an ISA or SIPP.
+            </p>
+            <ul>
+                <li>
+                    The file is a cash ledger. A row with a symbol, a quantity and either a debit (a buy) or a credit (a sale)
+                    is a trade. The cash amount already includes dealing charges and stamp duty.
+                </li>
+                <li>
+                    A credit with a symbol whose description mentions "DIV" or "DIVIDEND" is a dividend, and any other credit
+                    whose description mentions "INTEREST" is cash interest. Everything else, such as deposits, withdrawals,
+                    fees and transfers, is ignored.
+                </li>
+                <li>
+                    The file has no ISIN and no withholding tax. Dividends are imported with an unknown country and no tax
+                    withheld; use your Consolidated Tax Certificate to correct foreign dividends.
+                </li>
+                <li>
+                    Dates are read day first (for example <code>25/03/2024</code>) and have no time.
+                </li>
+                <li>Corporate actions are not in the export and must be entered manually.</li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title" id="json-sessions">Sessions exported from this app (JSON)</h2>
+            <p>
+                A JSON file exported from the Import &amp; Export page restores everything you had: imported and manual
+                trades, income, corporate actions, residency periods and the share links you declared. The "Load Options"
+                apply to it as to an Interactive Brokers file. Saving a session is the easiest way to keep the corrections
+                and manual entries you made on top of your broker files.
+            </p>
+        </div>
+
+        <div class="section">
+            <h2 class="section-title" id="tips">Getting complete results</h2>
+            <ul>
+                <li>
+                    Import your full trading history from your first purchase, not only the tax year you are reporting, so the
+                    <a href="HowItWorks/section-104-pool" class="link-styled">Section 104 pools</a> start from the right
+                    cost. IBKR limits a Flex Query to 365 days, so import one file per year; you can select them all at once.
+                </li>
+                <li>
+                    Trades with no ISIN are matched by ticker. If a share changed its ticker, or you hold it at two brokers
+                    under different tickers, link them as described in
+                    <a href="HowItWorks/share-identities" class="link-styled">Share identities</a>.
+                </li>
+                <li>
+                    Whatever the broker, add takeovers, spin-offs, transfers with a spouse or civil partner, and
+                    <a href="HowItWorks/reporting-funds" class="link-styled">excess reportable income</a> yourself.
+                </li>
+                <li>
+                    After importing, compare the <a href="ImportedTradesDataPage" class="link-styled">Imported Trades</a>
+                    and <a href="DividendDataPage" class="link-styled">Dividend/Income Data</a> pages with your broker's
+                    statements before relying on the results.
+                </li>
+                <li>
+                    For a broker that is not supported, enter a small number of trades manually, or edit a copy of the
+                    Interactive Brokers example file in the TaxExamples folder of the project. New importers are welcome as
+                    contributions.
+                </li>
+            </ul>
+        </div>
+    </ChildContent>
+    <FurtherReading>
+        <li><a href="https://github.com/alexpung/UK-Investment-tax-calculator#interactive-brokers-flex-query-configuration" class="link-styled" target="_blank" rel="noopener noreferrer">README: Interactive Brokers Flex Query configuration</a></li>
+        <li><a href="HowItWorks#accounts-to-import" class="link-styled">Which accounts to import</a></li>
+        <li><a href="HowItWorks/limitations" class="link-styled">What the calculator does not handle</a></li>
+    </FurtherReading>
+</HowItWorksGuideLayout>
