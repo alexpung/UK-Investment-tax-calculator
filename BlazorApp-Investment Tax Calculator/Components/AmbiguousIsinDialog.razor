@@ -1,0 +1,76 @@
+@using InvestmentTaxCalculator.Services
+@inject DialogService DialogService
+
+<p>
+    These entries have no ISIN, and their ticker was used by more than one share, so the calculator can't tell which
+    holding they belong to. Choose the share for each entry. Its ISIN is saved with the entry, so you will only be
+    asked once.
+</p>
+
+@foreach (IGrouping<string, AmbiguousIsinEntry> group in _groups)
+{
+    IReadOnlyList<IsinChoice> choices = group.First().Choices;
+    <div class="ambiguous-isin-group mb-4">
+        <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
+            <h6 class="mb-0">@group.Key</h6>
+            @if (group.Count() > 1)
+            {
+                <div class="d-flex align-items-center gap-2">
+                    <span class="text-muted small">Set all @group.Key entries to</span>
+                    <RadzenDropDown TValue="string" Data="@choices" TextProperty="@nameof(IsinChoice.Isin)" ValueProperty="@nameof(IsinChoice.Isin)"
+                                    Placeholder="Choose share" Change="@(value => SetAll(group, value as string))" Style="width:220px"
+                                    aria-label="@($"Set all {group.Key} entries")" />
+                </div>
+            }
+        </div>
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr><th style="width:110px">Date</th><th>Entry</th><th style="width:320px">Share</th></tr>
+            </thead>
+            <tbody>
+                @foreach (AmbiguousIsinEntry entry in group)
+                {
+                    <tr>
+                        <td>@entry.TaxEvent.Date.ToString("d")</td>
+                        <td>@entry.Description</td>
+                        <td>
+                            <RadzenDropDown TValue="string" Data="@choices" TextProperty="@nameof(IsinChoice.Isin)" ValueProperty="@nameof(IsinChoice.Isin)"
+                                            @bind-Value="@entry.SelectedIsin" Placeholder="Choose share" Style="width:100%"
+                                            aria-label="@($"Share for {entry.Description} on {entry.TaxEvent.Date:d}")">
+                                <Template Context="item">
+                                    @{ IsinChoice choice = (IsinChoice)item; }
+                                    <div>@choice.Isin</div>
+                                    <div class="asset-option-details">@choice.Details</div>
+                                </Template>
+                            </RadzenDropDown>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<div class="d-flex justify-content-end gap-2 mt-3">
+    <RadzenButton Text="Cancel calculation" ButtonStyle="ButtonStyle.Light" Click="@(() => DialogService.Close(false))" />
+    <RadzenButton Text="Save and calculate" ButtonStyle="ButtonStyle.Primary" Disabled="@(!AllChosen)" Click="@(() => DialogService.Close(true))" />
+</div>
+
+@code {
+    [Parameter] public IReadOnlyList<AmbiguousIsinEntry> Entries { get; set; } = [];
+
+    private List<IGrouping<string, AmbiguousIsinEntry>> _groups = [];
+
+    private bool AllChosen => Entries.All(entry => !string.IsNullOrEmpty(entry.SelectedIsin));
+
+    protected override void OnParametersSet()
+    {
+        _groups = [.. Entries.GroupBy(entry => entry.TaxEvent.AssetName)];
+    }
+
+    private void SetAll(IEnumerable<AmbiguousIsinEntry> entries, string? isin)
+    {
+        if (string.IsNullOrEmpty(isin)) return;
+        foreach (AmbiguousIsinEntry entry in entries) entry.SelectedIsin = isin;
+    }
+}

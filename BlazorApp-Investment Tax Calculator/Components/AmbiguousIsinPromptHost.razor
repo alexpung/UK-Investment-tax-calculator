@@ -1,0 +1,33 @@
+@using InvestmentTaxCalculator.Services
+@implements IDisposable
+@inject AmbiguousIsinPromptService PromptService
+@inject DialogService DialogService
+
+@* Opens the dialog for AmbiguousIsinPromptService; the dialog itself is rendered by <RadzenComponents /> in MainLayout. *@
+
+@code {
+    protected override void OnInitialized()
+    {
+        PromptService.Handler = AskAsync;
+    }
+
+    private async Task<bool> AskAsync(IReadOnlyList<AmbiguousIsinEntry> entries)
+    {
+        // Called from the calculation, outside this component's render context.
+        TaskCompletionSource<bool> answer = new();
+        await InvokeAsync(async () =>
+        {
+            dynamic? result = await DialogService.OpenAsync<AmbiguousIsinDialog>(
+                "Which share do these entries belong to?",
+                new Dictionary<string, object?> { [nameof(AmbiguousIsinDialog.Entries)] = entries },
+                new DialogOptions { Width = "960px", CloseDialogOnEsc = true, CloseDialogOnOverlayClick = false });
+            answer.SetResult(result is bool chosen && chosen);
+        });
+        return await answer.Task;
+    }
+
+    public void Dispose()
+    {
+        if (PromptService.Handler == AskAsync) PromptService.Handler = null;
+    }
+}

@@ -7,9 +7,6 @@
    This component just bridges the app's ToastService events to Radzen notifications. *@
 
 @code {
-    // Long enough to stay until read and closed (one day), short enough to be a valid timer interval.
-    private const double PersistentDuration = 24 * 60 * 60 * 1000d;
-
     protected override void OnInitialized()
     {
         ToastService.ShowToastTrigger += OnShowToast;
@@ -34,8 +31,7 @@
                 // Detail is rendered as escaped text; newlines in the content become line
                 // breaks via the `white-space: pre-line` rule on .rz-notification-message.
                 Detail = options.Content,
-                Duration = options.Persistent ? PersistentDuration : 5000d,
-                CloseOnClick = options.Persistent
+                Duration = 5000d
             });
         });
     }

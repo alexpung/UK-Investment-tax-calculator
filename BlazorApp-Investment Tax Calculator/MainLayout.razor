@@ -13,10 +13,12 @@
         <WorkflowProgress />
         @Body
         <ToastComponent />
+        <AmbiguousIsinPromptHost />
     </main>
 </div>
 
-@if (TaxCalculationService.IsCalculating)
+@* Hidden while the calculation waits for the user to answer a dialog, which would be covered by it. *@
+@if (TaxCalculationService.IsCalculating && !TaxCalculationService.IsWaitingForUser)
 {
     <div class="calc-overlay" role="status" aria-live="polite" aria-label="@OverlayTitle">
         <div class="calc-overlay-card">

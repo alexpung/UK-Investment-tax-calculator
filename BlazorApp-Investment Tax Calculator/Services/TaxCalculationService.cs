@@ -20,11 +20,17 @@ public class TaxCalculationService(
     IEnumerable<ITradeCalculator> tradeCalculators,
     YearOptions years,
     ToastService toastService,
+    AmbiguousIsinPromptService ambiguousIsinPromptService,
     TaxEventLists taxEventLists,
     ShareIdentityRegistry shareIdentityRegistry)
 {
     private bool _isCalculating = false;
     public bool IsCalculating => _isCalculating;
+
+    /// <summary>
+    /// True while the calculation waits for the user to choose the share of entries without an ISIN.
+    /// </summary>
+    public bool IsWaitingForUser { get; private set; }
 
     /// <summary>
     /// True once a calculation has completed successfully. Results can legitimately be empty (e.g. no trades and
@@ -49,26 +55,14 @@ public class TaxCalculationService(
             CurrentTrigger = trigger;
             _isCalculating = true;
             SafeInvokeOnStateChanged();
-            section104Pools.Clear();
-            tradeCalculationResult.Clear();
-            ITradeTaxCalculation.ResetID();
             // Refresh share identities so events added since import (e.g. manual entries and corporate actions
             // entered in the UI) are matched by share identity during the calculation.
             shareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);
-            // A trade, return of capital, ERI or equalisation without an ISIN cannot tell apart two shares with different ISINs that traded
-            // under the same ticker (typically an entry added by hand, or saved before the second share's data was imported).
-            // Applying it to whichever share was registered first or last could change the wrong holding, so it is removed
-            // and the user is asked to add it again.
-            List<string> removedEntryMessages = AmbiguousTickerEntryRemover.RemoveAmbiguousEntries(taxEventLists, shareIdentityRegistry);
-            if (removedEntryMessages.Count > 0)
-            {
-                shareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);
-                foreach (string message in removedEntryMessages)
-                {
-                    toastService.ShowWarning(message, persistent: true);
-                }
-            }
+            if (!await ResolveAmbiguousIsins()) return;
 
+            section104Pools.Clear();
+            tradeCalculationResult.Clear();
+            ITradeTaxCalculation.ResetID();
             foreach (ITradeCalculator tradeCalculator in tradeCalculators)
             {
                 tradeCalculationResult.SetResult(await Task.Run(tradeCalculator.CalculateTax));
@@ -92,6 +86,39 @@ public class TaxCalculationService(
             CurrentTrigger = CalculationTrigger.Manual;
             SafeInvokeOnStateChanged();
         }
+    }
+
+    /// <summary>
+    /// An entry without an ISIN belongs to the share known under its ticker, unless shares with different ISINs traded
+    /// under that ticker: the user then chooses the share, and its ISIN is saved to the entry. Returns false, leaving
+    /// the previous results in place, if the user cancels.
+    /// </summary>
+    private async Task<bool> ResolveAmbiguousIsins()
+    {
+        List<AmbiguousIsinEntry> entries = AmbiguousIsinResolver.FindAmbiguousEntries(taxEventLists.AllEvents, shareIdentityRegistry);
+        if (entries.Count == 0) return true;
+
+        IsWaitingForUser = true;
+        SafeInvokeOnStateChanged();
+        bool chosen;
+        try
+        {
+            chosen = await ambiguousIsinPromptService.AskAsync(entries);
+        }
+        finally
+        {
+            IsWaitingForUser = false;
+            SafeInvokeOnStateChanged();
+        }
+        if (!chosen)
+        {
+            toastService.ShowWarning($"Calculation cancelled: {entries.Count} {(entries.Count == 1 ? "entry has" : "entries have")} no ISIN " +
+                "under a ticker used by more than one share. Calculate again to choose the share they belong to.");
+            return false;
+        }
+        AmbiguousIsinResolver.ApplySelections(entries);
+        shareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);
+        return true;
     }
 
     private void SafeInvokeOnStateChanged()

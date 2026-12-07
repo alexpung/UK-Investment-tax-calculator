@@ -27,11 +27,9 @@ public class ToastService(ILogger<ToastService> logger)
 
     }
 
-    /// <param name="persistent">Keep the warning on screen until the user closes it, for warnings that must not be
-    /// missed, e.g. that an entry was removed and has to be added again.</param>
-    public void ShowWarning(string content, bool persistent = false)
+    public void ShowWarning(string content)
     {
-        ShowToastTrigger?.Invoke(new ToastOption() { Title = "Warning", Content = content, Type = ToastOptionType.Warning, Persistent = persistent });
+        ShowToastTrigger?.Invoke(new ToastOption() { Title = "Warning", Content = content, Type = ToastOptionType.Warning });
     }
 
     public void ShowInformation(string content)
@@ -49,10 +47,6 @@ public class ToastOption
     public required string Title { get; set; }
     public required string Content { get; set; }
     public required ToastOptionType Type { get; set; }
-    /// <summary>
-    /// Stay on screen until closed instead of disappearing after a few seconds.
-    /// </summary>
-    public bool Persistent { get; set; }
 
 }
 

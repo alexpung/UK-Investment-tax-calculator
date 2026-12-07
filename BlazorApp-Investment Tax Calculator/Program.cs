@@ -30,6 +30,7 @@ builder.Services.AddSingleton<DividendExportService>();
 builder.Services.AddSingleton<FileParseController>();
 builder.Services.AddSingleton<YearOptions>();
 builder.Services.AddSingleton<ToastService>();
+builder.Services.AddSingleton<AmbiguousIsinPromptService>();
 builder.Services.AddSingleton<ExportTaxEventService>();
 builder.Services.AddSingleton<TaxYearReportService>();
 builder.Services.AddSingleton<TaxYearCgtByTypeReportService>();
