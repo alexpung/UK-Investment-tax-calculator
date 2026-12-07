@@ -22,7 +22,7 @@ public static class HowItWorksGuides
     public const string TradeTypes = "Trades by asset type";
     public const string Income = "Dividends and income";
     public const string CorporateActions = "Corporate actions and share identity";
-    public const string Circumstances = "Residency and limitations";
+    public const string Circumstances = "Broker statements, residency and limitations";
 
     /// <summary>Section headings in the order they appear on the index page.</summary>
     public static IReadOnlyList<string> Sections { get; } = [MatchingRules, TradeTypes, Income, CorporateActions, Circumstances];
@@ -84,6 +84,9 @@ public static class HowItWorksGuides
             "How the app decides which trades are the same share across tickers, ISINs and renames.",
             "HowItWorks/share-identities", CorporateActions),
 
+        new("Broker statement support",
+            "What each broker's file provides, what the app skips, and what you need to add yourself.",
+            "HowItWorks/broker-statements", Circumstances),
         new("Residency status",
             "How resident, non-resident and temporary non-resident periods change what is taxed.",
             "HowItWorks/residency", Circumstances),

@@ -58,6 +58,7 @@ public class NavigationLinkTests : PlaywrightTestBase
             ("/HowItWorks/return-of-capital", "Return of capital"),
             ("/HowItWorks/partner-transfers", "spouse or civil partner"),
             ("/HowItWorks/share-identities", "Share identities"),
+            ("/HowItWorks/broker-statements", "Broker statement support"),
             ("/HowItWorks/residency", "Residency status"),
             ("/HowItWorks/limitations", "does not handle"),
             ("/ConvertPage", "dividend")

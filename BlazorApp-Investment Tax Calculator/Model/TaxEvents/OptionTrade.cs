@@ -1,6 +1,7 @@
 ﻿using InvestmentTaxCalculator.Enumerations;
 
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace InvestmentTaxCalculator.Model.TaxEvents;
 
@@ -12,6 +13,12 @@ public record OptionTrade : Trade
     public required DateTime ExpiryDate { get; set; }
     public required PUTCALL PUTCALL { get; set; }
     public required decimal Multiplier { get; set; }
+    /// <summary>
+    /// The underlying trade delivered by this exercise or assignment, which must be the same instance as the trade in the trade list
+    /// so the premium rollover added by the calculation reaches it. Not saved: an exported file would hold a separate copy of the
+    /// trade. <see cref="Parser.OptionHelper.CheckOptions"/> links it again after import.
+    /// </summary>
+    [JsonIgnore]
     public Trade? ExerciseOrExercisedTrade { get; set; }
     public SettlementMethods SettlementMethod { get; set; } = SettlementMethods.UNKNOWN;
 

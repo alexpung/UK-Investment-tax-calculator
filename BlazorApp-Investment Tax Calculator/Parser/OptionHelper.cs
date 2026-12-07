@@ -19,11 +19,18 @@ public static class OptionHelper
             throw new InvalidOperationException($"Inconsistent multipliers found for the same option asset {failedTickers}");
         }
 
-        List<OptionTrade> tradesToCheck = [.. taxEventLists.OptionTrades.Where(trade => trade is OptionTrade
-        { TradeReason: TradeReason.OwnerExerciseOption or TradeReason.OptionAssigned, SettlementMethod: SettlementMethods.UNKNOWN  })];
+        // Besides options not checked yet, relink delivery settled options that lost the link to their underlying trade: the link is
+        // not saved in an exported file, so options imported from one come back as delivery settled without it.
+        List<OptionTrade> tradesToCheck = [.. taxEventLists.OptionTrades.Where(trade =>
+            trade.TradeReason is TradeReason.OwnerExerciseOption or TradeReason.OptionAssigned &&
+            (trade.SettlementMethod is SettlementMethods.UNKNOWN ||
+             trade.SettlementMethod is SettlementMethods.DELIVERY && trade.ExerciseOrExercisedTrade is null))];
 
-        // Create candidates pools
-        var availableTrades = new List<Trade>(taxEventLists.Trades);
+        // Create candidates pools. A trade already delivered by another option cannot be the underlying of a second one.
+        HashSet<Trade> linkedTrades = new(taxEventLists.OptionTrades
+            .Select(trade => trade.ExerciseOrExercisedTrade)
+            .OfType<Trade>(), ReferenceEqualityComparer.Instance);
+        var availableTrades = taxEventLists.Trades.Where(trade => !linkedTrades.Contains(trade)).ToList();
         var availableCashSettlements = new List<CashSettlement>(taxEventLists.CashSettlements);
 
         foreach (var optionTrade in tradesToCheck)

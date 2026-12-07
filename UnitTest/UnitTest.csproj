@@ -54,6 +54,9 @@
     <None Update="Test\resource\TaxExample.xml">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="..\TaxExamples\**\*.xml;..\TaxExamples\**\*.json;..\TaxExamples\**\*.csv" LinkBase="RoundTripFixtures">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
 </Project>
