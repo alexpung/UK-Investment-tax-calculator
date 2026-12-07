@@ -8,7 +8,7 @@ using InvestmentTaxCalculator.Services;
 namespace UnitTest.Test.Services;
 
 /// <summary>
-/// Two unrelated funds traded as RCY (a recycled ticker). A trade, ERI or equalisation recorded under the bare ticker
+/// Two unrelated funds traded as RCY (a recycled ticker). A trade, return of capital, ERI or equalisation recorded under the bare ticker
 /// RCY without an ISIN cannot be assigned to either, so it is removed and the user told to add it again.
 /// </summary>
 public class AmbiguousTickerEntryRemoverTest
@@ -64,6 +64,46 @@ public class AmbiguousTickerEntryRemoverTest
 
         pools.GetExistingOrInitialise($"RCY ({OldIsin})").Quantity.ShouldBe(300m);
         pools.GetExistingOrInitialise($"RCY ({NewIsin})").Quantity.ShouldBe(300m);
+    }
+
+    [Fact]
+    public void TestReturnOfCapitalWithoutIsinUnderRecycledTickerIsRemoved()
+    {
+        ReturnOfCapitalCorporateAction returnOfCapital = CreateReturnOfCapital(string.Empty);
+        TaxEventLists lists = CreateLists(OldFundBuy(), NewFundBuy(), returnOfCapital);
+
+        List<string> messages = Remove(lists, out ShareIdentityRegistry registry);
+
+        lists.CorporateActions.ShouldBeEmpty();
+        string message = messages.ShouldHaveSingleItem();
+        message.ShouldStartWith($"Removed the return of capital of £50.00 for RCY on {returnOfCapital.Date:d}.");
+        message.ShouldContain("ticker of two different shares");
+        message.ShouldEndWith("Import it again from a broker statement that records the share's ISIN.");
+        UkSection104Pools pools = Calculate(lists, registry);
+        pools.GetExistingOrInitialise($"RCY ({OldIsin})").AcquisitionCostInBaseCurrency.Amount.ShouldBe(4000m);
+        pools.GetExistingOrInitialise($"RCY ({NewIsin})").AcquisitionCostInBaseCurrency.Amount.ShouldBe(15000m);
+    }
+
+    [Fact]
+    public void TestReturnOfCapitalWithIsinIsKeptAndReducesOnlyItsFund()
+    {
+        TaxEventLists lists = CreateLists(OldFundBuy(), NewFundBuy(), CreateReturnOfCapital(OldIsin));
+
+        Remove(lists, out ShareIdentityRegistry registry).ShouldBeEmpty();
+
+        UkSection104Pools pools = Calculate(lists, registry);
+        pools.GetExistingOrInitialise($"RCY ({OldIsin})").AcquisitionCostInBaseCurrency.Amount.ShouldBe(3950m);
+        pools.GetExistingOrInitialise($"RCY ({NewIsin})").AcquisitionCostInBaseCurrency.Amount.ShouldBe(15000m);
+    }
+
+    [Fact]
+    public void TestReturnOfCapitalWithoutIsinIsKeptWhenTheTickerNamesOneShare()
+    {
+        TaxEventLists lists = CreateLists(OldFundBuy(), CreateReturnOfCapital(string.Empty));
+
+        Remove(lists, out ShareIdentityRegistry registry).ShouldBeEmpty();
+
+        Calculate(lists, registry).GetSection104s().ShouldHaveSingleItem().AcquisitionCostInBaseCurrency.Amount.ShouldBe(3950m);
     }
 
     [Fact]
@@ -288,6 +328,14 @@ public class AmbiguousTickerEntryRemoverTest
         ReportingPeriodEndDate = new DateTime(2021, 12, 31),
         IncomeType = incomeType,
         Amount = new DescribedMoney(200m, "GBP", 1m, "ERI"),
+    };
+
+    private static ReturnOfCapitalCorporateAction CreateReturnOfCapital(string isin) => new()
+    {
+        AssetName = "RCY",
+        Isin = isin,
+        Date = new DateTime(2022, 6, 1),
+        Amount = new DescribedMoney(50m, "GBP", 1m, "Return of capital"),
     };
 
     private static Dividend CreateEriDividend(ExcessReportableIncome eri) => new()

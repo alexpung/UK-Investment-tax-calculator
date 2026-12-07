@@ -8,14 +8,15 @@ namespace InvestmentTaxCalculator.Services;
 /// Removes entries that cannot be assigned to a holding: they carry no ISIN and are recorded under a ticker that more
 /// than one share has traded under (a ticker recycled by an unrelated company). Such an entry would otherwise be
 /// applied to whichever of those shares happened to be imported first or last, silently changing the wrong holding.
-/// Affected are trades, and the excess reportable income (ERI) and fund equalisation entries the user adds.
+/// Affected are trades, returns of capital, and the excess reportable income (ERI) and fund equalisation entries the
+/// user adds: everything that changes a holding's quantity or cost.
 ///
 /// Only a ticker shared by two shares with different ISINs is ambiguous: an ISIN-less entry always joins the share
 /// already known under its ticker, so a share only ever traded without an ISIN has its ticker to itself, and its
 /// ISIN-less entries are kept. Broker imports record ISINs, so in practice this affects entries added by hand or saved
 /// by older versions before the second share's data was imported. The user is told what was removed so they can add
-/// the entry again in a way that identifies the share: a trade with its ISIN, an ERI or equalisation by choosing the
-/// fund from the list.
+/// the entry again in a way that identifies the share: a trade with its ISIN, a return of capital (which can only be
+/// imported) from a statement that records its ISIN, an ERI or equalisation by choosing the fund from the list.
 ///
 /// Removal undoes everything the entry did when it was added, so adding it again does not double count:
 /// an ERI's income entry (added with it) is removed with it, and the amount an equalisation deducted from an income
@@ -40,6 +41,14 @@ public static class AmbiguousTickerEntryRemover
             string action = trade.AcquisitionDisposal == TradeType.ACQUISITION ? "buying" : "selling";
             messages.Add($"Removed the trade {action} {trade.Quantity} {trade.AssetName} on {trade.Date:d} for {trade.GrossProceed.Amount}. " +
                 $"{DescribeAmbiguity(trade, shareIdentityRegistry)} Add it again on the Add Manual Entries page, with the ISIN of the share it was for.");
+        }
+
+        foreach (ReturnOfCapitalCorporateAction returnOfCapital in taxEventLists.CorporateActions.OfType<ReturnOfCapitalCorporateAction>()
+            .Where(IsAmbiguous).OrderBy(action => action.Date).ToList())
+        {
+            taxEventLists.CorporateActions.Remove(returnOfCapital);
+            messages.Add($"Removed the return of capital of {returnOfCapital.Amount.BaseCurrencyAmount} for {returnOfCapital.AssetName} on {returnOfCapital.Date:d}. " +
+                $"{DescribeAmbiguity(returnOfCapital, shareIdentityRegistry)} Import it again from a broker statement that records the share's ISIN.");
         }
 
         List<CorporateAction> ambiguousEntries = [.. taxEventLists.CorporateActions
