@@ -105,6 +105,12 @@ public class TaxCalculationService(
         {
             chosen = await ambiguousIsinPromptService.AskAsync(entries);
         }
+        catch
+        {
+            // As for a cancel: the old results no longer match the share identities rebuilt before asking.
+            ClearResults();
+            throw;
+        }
         finally
         {
             IsWaitingForUser = false;

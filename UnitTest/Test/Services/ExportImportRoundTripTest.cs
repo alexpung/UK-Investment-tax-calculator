@@ -45,6 +45,7 @@ public class ExportImportRoundTripTest
             services.AddSingleton<DividendExportService>();
             services.AddSingleton<YearOptions>();
             services.AddSingleton<ToastService>();
+            services.AddSingleton<AmbiguousIsinPromptService>();
             services.AddSingleton<ExportTaxEventService>();
             services.AddSingleton<TaxYearReportService>();
             services.AddSingleton<TaxYearCgtByTypeReportService>();

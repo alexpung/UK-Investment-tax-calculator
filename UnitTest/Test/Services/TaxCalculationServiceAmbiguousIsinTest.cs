@@ -96,6 +96,26 @@ public class TaxCalculationServiceAmbiguousIsinTest
         _lists.Trades.Count(trade => trade.Isin == string.Empty).ShouldBe(1);
     }
 
+    [Fact]
+    public async Task TestDialogFailingClearsThePreviousResults()
+    {
+        _prompt.Handler = entries => { Choose(entries, OldIsin); return Task.FromResult(true); };
+        await _service.CalculateAsync();
+        _years.Options.ShouldNotBeEmpty();
+
+        _lists.AddData([CreateTrade(string.Empty, new DateTime(2022, 8, 1), TradeType.DISPOSAL, 50, 800m)]);
+        _prompt.Handler = _ => throw new InvalidOperationException("The dialog could not be shown.");
+        await _service.CalculateAsync();
+
+        _service.LastCalculationFailed.ShouldBeTrue();
+        _service.HasCompletedCalculation.ShouldBeFalse();
+        _service.IsWaitingForUser.ShouldBeFalse();
+        _pools.GetSection104s().ShouldBeEmpty();
+        _tradeResult.CalculatedTrade.ShouldBeEmpty();
+        _dividendResult.DividendSummary.ShouldBeEmpty();
+        _years.Options.ShouldBeEmpty();
+    }
+
     private static void Choose(IReadOnlyList<AmbiguousIsinEntry> entries, string isin)
     {
         foreach (AmbiguousIsinEntry entry in entries) entry.SelectedIsin = isin;
