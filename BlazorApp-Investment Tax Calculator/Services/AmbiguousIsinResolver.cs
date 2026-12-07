@@ -93,9 +93,12 @@ public static class AmbiguousIsinResolver
     public static string Describe(TaxEvent taxEvent) => taxEvent switch
     {
         Trade trade => $"{(trade.AcquisitionDisposal == TradeType.ACQUISITION ? "Buy" : "Sell")} {trade.Quantity} for {trade.GrossProceed.Amount}",
+        // An ERI is entered as two events, its cost uplift and its taxable income: told apart by what each does.
+        Dividend { DividendType: DividendType.EXCESS_REPORTABLE_INCOME } dividend => $"Excess reportable income of {dividend.Proceed.Amount}, taxed as dividend income",
+        InterestIncome { InterestType: InterestType.EXCESSREPORTABLEINCOME } interest => $"Excess reportable income of {interest.Amount.Amount}, taxed as interest income",
+        ExcessReportableIncome eri => $"Excess reportable income of {eri.Amount.Amount}, added to the cost",
         Dividend dividend => $"{dividend.DividendType.GetDescription()} of {dividend.Proceed.Amount}",
         InterestIncome interest => $"{interest.InterestType.GetDescription()} of {interest.Amount.Amount}",
-        ExcessReportableIncome eri => $"Excess reportable income ({eri.IncomeType.GetDescription()}) of {eri.Amount.Amount}",
         FundEqualisation equalisation => $"Equalisation of {equalisation.Amount.Amount}",
         ReturnOfCapitalCorporateAction returnOfCapital => $"Return of capital of {returnOfCapital.Amount.Amount}",
         // The pool name in a reason is the share the entry is attached to for now, by import order: not shown,

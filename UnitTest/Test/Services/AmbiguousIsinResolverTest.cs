@@ -49,7 +49,7 @@ public class AmbiguousIsinResolverTest
         entries.Select(entry => entry.TaxEvent.Date).ShouldBeInOrder();
         // Not named after the fund the entry happens to be attached to before the user chose.
         entries.Select(entry => entry.Description).ShouldAllBe(description => !description.Contains("GB00"));
-        entries.Single(entry => entry.TaxEvent == eri).Description.ShouldBe("Excess reportable income (Dividend) of £200.00");
+        entries.Single(entry => entry.TaxEvent == eri).Description.ShouldBe("Excess reportable income of £200.00, added to the cost");
         entries.Single(entry => entry.TaxEvent == returnOfCapital).Description.ShouldBe("Return of capital of £50.00");
     }
 
