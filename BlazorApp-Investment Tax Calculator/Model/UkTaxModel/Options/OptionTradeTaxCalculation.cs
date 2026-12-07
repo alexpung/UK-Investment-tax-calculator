@@ -262,10 +262,7 @@ public class OptionTradeTaxCalculation : TradeTaxCalculation
                     $"Refund Amount: {taxRepay.RefundAmount}, Reason: {taxRepay.Reason}");
             }
         }
-        if (MatchHistory.Count > 2)
-        {
-            output.AppendLine($"Resulting overall gain for this disposal: {GetSumFormula(MatchHistory.Select(match => match.MatchGain))}");
-        }
+        output.Append(GetOverallGainDescription());
         output.AppendLine();
         return output.ToString();
     }

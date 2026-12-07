@@ -173,6 +173,33 @@ public class TradeTaxCalculation : ITradeTaxCalculation
         return formula;
     }
 
+    /// <summary>
+    /// Text lines that add up the gains of the matches of this disposal. When some matches are not taxable, for example
+    /// shares both acquired and disposed of during temporary non-residence, their gains are listed separately, because
+    /// they are not part of the taxable gain of the disposal.
+    /// </summary>
+    protected string GetOverallGainDescription()
+    {
+        List<TradeMatch> nonTaxableMatches = [.. MatchHistory.Where(match => match.IsTaxable == TaxableStatus.NON_TAXABLE)];
+        if (nonTaxableMatches.Count == 0 || AcquisitionDisposal != TradeType.DISPOSAL)
+        {
+            return MatchHistory.Count > 2
+                ? $"Resulting overall gain for this disposal: {GetSumFormula(MatchHistory.Select(match => match.MatchGain))}{Environment.NewLine}"
+                : string.Empty;
+        }
+        List<TradeMatch> taxableMatches = [.. MatchHistory.Where(match => match.IsTaxable != TaxableStatus.NON_TAXABLE)];
+        string taxableGain = taxableMatches.Count == 0
+            ? $"{WrappedMoney.GetBaseCurrencyZero()} (no taxable match)"
+            : GetGainsDescription(taxableMatches);
+        StringBuilder output = new();
+        output.AppendLine($"Resulting overall taxable gain for this disposal: {taxableGain}");
+        output.AppendLine($"Gain (loss) of non-taxable matches, not included: {GetGainsDescription(nonTaxableMatches)}");
+        return output.ToString();
+    }
+
+    private static string GetGainsDescription(List<TradeMatch> matches) =>
+        matches.Count == 1 ? matches[0].MatchGain.ToString() : GetSumFormula(matches.Select(match => match.MatchGain));
+
     public virtual string PrintToTextFile()
     {
         StringBuilder output = new();
@@ -190,10 +217,7 @@ public class TradeTaxCalculation : ITradeTaxCalculation
         {
             output.AppendLine(matching.PrintToTextFile());
         }
-        if (MatchHistory.Count > 2)
-        {
-            output.AppendLine($"Resulting overall gain for this disposal: {GetSumFormula(MatchHistory.Select(match => match.MatchGain))}");
-        }
+        output.Append(GetOverallGainDescription());
         output.AppendLine();
         return output.ToString();
     }

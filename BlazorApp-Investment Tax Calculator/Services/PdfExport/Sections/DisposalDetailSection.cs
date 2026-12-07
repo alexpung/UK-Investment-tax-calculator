@@ -66,18 +66,23 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
             section.AddParagraph().Format.SpaceAfter = Unit.FromPoint(10);
             ShowCalculationNormal(section, disposal);
             section.AddParagraph().Format.SpaceAfter = Unit.FromPoint(10);
-            if (disposal.MatchHistory.Exists(match => match.TradeMatchType == TaxMatchType.SECTION_104))
+            // A disposal during temporary non-residence can take shares from the pool in two parts, one not taxable (acquired
+            // in the same period of non-residence) and one taxable, each with its own pool change.
+            List<TradeMatch> section104Matches = [.. disposal.MatchHistory.Where(match => match.TradeMatchType == TaxMatchType.SECTION_104)];
+            foreach (var section104Match in section104Matches)
             {
-                var section104Match = disposal.MatchHistory.First(match => match.TradeMatchType == TaxMatchType.SECTION_104);
+                string titleSuffix = section104Matches.Count > 1
+                    ? $" ({section104Match.IsTaxable.GetDescription()}, {section104Match.MatchDisposalQty.ToQuantityString()} units)"
+                    : string.Empty;
                 if (section104Match is FutureTradeMatch futureTradeMatch)
                 {
-                    ShowSection104SnapshotFutureContract(section, futureTradeMatch);
+                    ShowSection104SnapshotFutureContract(section, futureTradeMatch, titleSuffix);
                 }
                 else
                 {
-                    ShowSection104SnapshotNormal(section, section104Match);
+                    ShowSection104SnapshotNormal(section, section104Match, titleSuffix);
                 }
-
+                section.AddParagraph().Format.SpaceAfter = Unit.FromPoint(10);
             }
             if (disposal is not CorporateActionTaxCalculation && disposal.MatchHistory.Exists(match => match.TradeMatchType != TaxMatchType.SECTION_104))
             {
@@ -329,9 +334,18 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         totalgainLabel.Format.Alignment = ParagraphAlignment.Left;
         totalRow.Cells[0].MergeRight = 2;
         totalRow.Cells[6].AddParagraph(disposal.Gain.ToString());
+        List<TradeMatch> nonTaxableMatches = [.. disposal.MatchHistory.Where(match => match.IsTaxable == TaxableStatus.NON_TAXABLE)];
+        if (nonTaxableMatches.Count > 0)
+        {
+            Row nonTaxableRow = table.AddRow();
+            var nonTaxableLabel = nonTaxableRow.Cells[0].AddParagraph("Non-Taxable Gain (Loss), not included above");
+            nonTaxableLabel.Format.Alignment = ParagraphAlignment.Left;
+            nonTaxableRow.Cells[0].MergeRight = 2;
+            nonTaxableRow.Cells[6].AddParagraph(nonTaxableMatches.Sum(match => match.MatchGain).ToString());
+        }
     }
 
-    private static void ShowSection104SnapshotFutureContract(Section section, TradeMatch match)
+    private static void ShowSection104SnapshotFutureContract(Section section, TradeMatch match, string titleSuffix = "")
     {
         Table table = Style.CreateTableWithProportionedWidth(section,
             [(10, ParagraphAlignment.Left),
@@ -342,7 +356,7 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         titleRow.Cells[0].MergeRight = 3;
         titleRow.Format.Alignment = ParagraphAlignment.Center;
         Style.StyleHeaderRow(titleRow);
-        titleRow.Cells[0].AddParagraph("Section 104 Pool Change");
+        titleRow.Cells[0].AddParagraph($"Section 104 Pool Change{titleSuffix}");
         Row headerRow = table.AddRow();
         Style.StyleHeaderRow(headerRow);
         headerRow.Cells[1].AddParagraph("Quantity");
@@ -366,7 +380,7 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         newValueRow.Cells[3].AddParagraph(match.Section104HistorySnapshot!.NewContractValue.ToString());
     }
 
-    private static void ShowSection104SnapshotNormal(Section section, TradeMatch match)
+    private static void ShowSection104SnapshotNormal(Section section, TradeMatch match, string titleSuffix = "")
     {
         Table table = Style.CreateTableWithProportionedWidth(section,
             [(10, ParagraphAlignment.Left),
@@ -376,7 +390,7 @@ public class DisposalDetailSection(TradeCalculationResult tradeCalculationResult
         titleRow.Cells[0].MergeRight = 2;
         titleRow.Format.Alignment = ParagraphAlignment.Center;
         Style.StyleHeaderRow(titleRow);
-        titleRow.Cells[0].AddParagraph("Section 104 Pool Change");
+        titleRow.Cells[0].AddParagraph($"Section 104 Pool Change{titleSuffix}");
         Row headerRow = table.AddRow();
         Style.StyleHeaderRow(headerRow);
         headerRow.Cells[1].AddParagraph("Quantity");

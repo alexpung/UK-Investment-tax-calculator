@@ -24,10 +24,7 @@ public class FxTradeTaxCalculation(IEnumerable<Trade> trades) : TradeTaxCalculat
         {
             output.AppendLine(matching.PrintToTextFile());
         }
-        if (MatchHistory.Count > 2)
-        {
-            output.AppendLine($"Resulting overall gain for this disposal: {GetSumFormula(MatchHistory.Select(match => match.MatchGain))}");
-        }
+        output.Append(GetOverallGainDescription());
         output.AppendLine();
         return output.ToString();
     }
