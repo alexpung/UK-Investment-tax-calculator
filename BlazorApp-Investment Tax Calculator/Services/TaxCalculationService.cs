@@ -91,7 +91,7 @@ public class TaxCalculationService(
     /// <summary>
     /// An entry without an ISIN belongs to the share known under its ticker, unless shares with different ISINs traded
     /// under that ticker: the user then chooses the share, and its ISIN is saved to the entry. Returns false, leaving
-    /// the previous results in place, if the user cancels.
+    /// the previous results cleared, if the user cancels.
     /// </summary>
     private async Task<bool> ResolveAmbiguousIsins()
     {
@@ -112,13 +112,28 @@ public class TaxCalculationService(
         }
         if (!chosen)
         {
-            toastService.ShowWarning($"Calculation cancelled: {entries.Count} {(entries.Count == 1 ? "entry has" : "entries have")} no ISIN " +
-                "under a ticker used by more than one share. Calculate again to choose the share they belong to.");
+            // The share identities were rebuilt for the current data before asking, so results kept from the last
+            // calculation would no longer match them (e.g. a pool saved as "RCY" now looked up as "RCY (GB00...)",
+            // leaving it out of the exported Section 104 history). They are out of date anyway: clear them.
+            ClearResults();
+            toastService.ShowWarning($"Calculation cancelled and previous results cleared: {entries.Count} " +
+                $"{(entries.Count == 1 ? "entry has" : "entries have")} no ISIN under a ticker used by more than one share. " +
+                "Calculate again to choose the share they belong to.");
             return false;
         }
         AmbiguousIsinResolver.ApplySelections(entries);
         shareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);
         return true;
+    }
+
+    private void ClearResults()
+    {
+        section104Pools.Clear();
+        tradeCalculationResult.Clear();
+        dividendCalculationResult.SetResult([]);
+        years.SetYears([]);
+        HasCompletedCalculation = false;
+        LastCalculationFailed = false;
     }
 
     private void SafeInvokeOnStateChanged()
