@@ -10,9 +10,11 @@ namespace InvestmentTaxCalculator.Services;
 /// unrelated company). Such an entry would otherwise be applied to whichever of those shares happened to be imported
 /// last, silently uplifting or reducing the cost of the wrong holding.
 ///
-/// The ERI and equalisation pages record an ISIN with every new entry, so this only affects entries saved by older
-/// versions before the second share's data was imported. The user is told what was removed so they can add the entry
-/// again, choosing the fund from the list.
+/// Only a ticker shared by two shares with different ISINs is ambiguous: an ISIN-less trade always joins the share
+/// already known under its ticker, so a fund only ever traded without an ISIN has its ticker to itself, and its
+/// ISIN-less entries (which the ERI and equalisation pages save for it) are kept. The pages record the fund's ISIN
+/// whenever it has one, so in practice this affects entries saved by older versions, before the second share's data
+/// was imported. The user is told what was removed so they can add the entry again, choosing the fund from the list.
 ///
 /// Removal undoes everything the entry did when it was added, so adding it again does not double count:
 /// an ERI's income entry (added with it) is removed with it, and the amount an equalisation deducted from an income

@@ -135,6 +135,39 @@ public class AmbiguousFundIncomeEntryRemoverTest
     }
 
     [Fact]
+    public void TestEntriesForFundTradedOnlyWithoutIsinAreKeptAndApplied()
+    {
+        // Manual trades without an ISIN: the ERI and equalisation pages save the ticker and no ISIN for this fund.
+        // The ticker belongs to this one share only, so the entries are kept and adjust its pool.
+        Trade manualBuy = CreateTrade("MANUAL", string.Empty, new DateTime(2021, 1, 12), 100, 1000m);
+        ExcessReportableIncome eri = CreateEri("MANUAL", string.Empty, ExcessReportableIncomeType.DIVIDEND);
+        Dividend dividend = CreateDividend("MANUAL", string.Empty, new DateTime(2022, 9, 1), 50m, "GBP", 1m);
+        FundEqualisation equalisation = CreateEqualisation("MANUAL", dividend.Date, 10m);
+        dividend.Proceed = ReduceAsEqualisationPageDoes(dividend.Proceed, equalisation);
+        TaxEventLists lists = CreateLists(manualBuy, eri, CreateEriDividend(eri), dividend, equalisation);
+
+        Remove(lists, out ShareIdentityRegistry registry).ShouldBeEmpty();
+
+        lists.CorporateActions.Count.ShouldBe(2);
+        Calculate(lists, registry).GetExistingOrInitialise("MANUAL").AcquisitionCostInBaseCurrency.Amount.ShouldBe(1190m); // 1000 + 200 - 10
+    }
+
+    [Fact]
+    public void TestEntryWithoutIsinIsKeptWhenIsinLessTradesJoinedTheOnlyFundWithThatTicker()
+    {
+        // ISIN-less trades in RCY join the one fund known under RCY, so RCY still names a single share.
+        Trade manualBuy = CreateTrade("RCY", string.Empty, new DateTime(2022, 1, 5), 100, 1000m);
+        ExcessReportableIncome eri = CreateEri("RCY", string.Empty, ExcessReportableIncomeType.DIVIDEND);
+        TaxEventLists lists = CreateLists(manualBuy, OldFundBuy(), eri, CreateEriDividend(eri));
+
+        Remove(lists, out ShareIdentityRegistry registry).ShouldBeEmpty();
+
+        UkSection104 pool = Calculate(lists, registry).GetSection104s().ShouldHaveSingleItem();
+        pool.Quantity.ShouldBe(500m);
+        pool.AcquisitionCostInBaseCurrency.Amount.ShouldBe(5200m); // 1000 + 4000 + 200
+    }
+
+    [Fact]
     public void TestRemovedEntryAdjustsNeitherFund()
     {
         // Before removal the uplift went to whichever fund was registered last (here the new one, which did not even
@@ -143,10 +176,7 @@ public class AmbiguousFundIncomeEntryRemoverTest
         TaxEventLists lists = CreateLists(OldFundBuy(), NewFundBuy(), eri, CreateEriDividend(eri));
 
         Remove(lists, out ShareIdentityRegistry registry);
-        registry.RegisterEvents(lists.AllEvents);
-        ResidencyStatusRecord residencyStatusRecord = new();
-        UkSection104Pools pools = new(new UKTaxYear(), residencyStatusRecord, registry);
-        new UkTradeCalculator(pools, lists, new TradeTaxCalculationFactory(residencyStatusRecord), registry).CalculateTax();
+        UkSection104Pools pools = Calculate(lists, registry);
 
         pools.GetExistingOrInitialise($"RCY ({OldIsin})").AcquisitionCostInBaseCurrency.Amount.ShouldBe(4000m);
         pools.GetExistingOrInitialise($"RCY ({NewIsin})").AcquisitionCostInBaseCurrency.Amount.ShouldBe(15000m);
@@ -157,6 +187,18 @@ public class AmbiguousFundIncomeEntryRemoverTest
         registry = new ShareIdentityRegistry();
         registry.RegisterEvents(lists.AllEvents);
         return AmbiguousFundIncomeEntryRemover.RemoveAmbiguousEntries(lists, registry);
+    }
+
+    /// <summary>
+    /// What the calculation does after removing entries: register the remaining events again and calculate.
+    /// </summary>
+    private static UkSection104Pools Calculate(TaxEventLists lists, ShareIdentityRegistry registry)
+    {
+        registry.RegisterEvents(lists.AllEvents);
+        ResidencyStatusRecord residencyStatusRecord = new();
+        UkSection104Pools pools = new(new UKTaxYear(), residencyStatusRecord, registry);
+        new UkTradeCalculator(pools, lists, new TradeTaxCalculationFactory(residencyStatusRecord), registry).CalculateTax();
+        return pools;
     }
 
     private static TaxEventLists CreateLists(params TaxEvent[] events)
