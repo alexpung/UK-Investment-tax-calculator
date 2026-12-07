@@ -174,5 +174,45 @@ public class TaxEventListsTests
         list1.Trades.ShouldContain(t => t.Quantity == 20);
         list1.Trades.Count(t => t.Quantity == 10).ShouldBe(1);
     }
-}
 
+    [Fact]
+    public void GetDuplicates_IgnoresIsin()
+    {
+        // An entry saved without an ISIN, then given one (e.g. chosen by the user for a ticker shared by two
+        // shares), is still found as a duplicate of its ISIN-less copy in an older file.
+        DateTime date = new(2022, 6, 1);
+        Trade withChosenIsin = new()
+        {
+            AssetName = "RCY", Isin = "GB00RCYOLD01", Date = date, Quantity = 100,
+            AcquisitionDisposal = InvestmentTaxCalculator.Enumerations.TradeType.DISPOSAL, GrossProceed = new DescribedMoney(1500, "GBP", 1),
+        };
+        Trade isinlessCopy = withChosenIsin with { Isin = string.Empty };
+        Dividend dividendWithChosenIsin = new()
+        {
+            AssetName = "RCY", Isin = "GB00RCYOLD01", Date = date,
+            DividendType = InvestmentTaxCalculator.Enumerations.DividendType.DIVIDEND, Proceed = new DescribedMoney(20, "GBP", 1),
+        };
+        Dividend dividendCopy = dividendWithChosenIsin with { Isin = string.Empty };
+        TaxEventLists existing = new() { Trades = [withChosenIsin], Dividends = [dividendWithChosenIsin] };
+        TaxEventLists imported = new() { Trades = [isinlessCopy], Dividends = [dividendCopy] };
+
+        existing.GetDuplicates(imported).GetTotalNumberOfEvents().ShouldBe(2);
+        existing.AddData(imported, skipDuplicates: true);
+        existing.GetTotalNumberOfEvents().ShouldBe(2);
+    }
+
+    [Fact]
+    public void Equality_IgnoresIsinSoFillingItInKeepsTheHashCode()
+    {
+        Trade trade = new()
+        {
+            AssetName = "RCY", Date = new DateTime(2022, 6, 1), Quantity = 100,
+            AcquisitionDisposal = InvestmentTaxCalculator.Enumerations.TradeType.DISPOSAL, GrossProceed = new DescribedMoney(1500, "GBP", 1),
+        };
+        HashSet<TaxEvent> events = [trade];
+
+        trade.Isin = "GB00RCYOLD01";
+
+        events.ShouldContain(trade);
+    }
+}

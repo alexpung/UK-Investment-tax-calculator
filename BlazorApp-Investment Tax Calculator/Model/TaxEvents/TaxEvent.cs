@@ -52,20 +52,25 @@ public abstract record TaxEvent : IAssetDatedEvent
     /// Hand-written to exclude <see cref="ShareIdentity"/> from record equality: it is a mutable reference set by
     /// the registry after construction, so including it (as the compiler-generated equality would) makes two
     /// otherwise-identical events compare unequal depending on registration state/timing.
+    /// <see cref="Isin"/> is excluded for the same reason: the user can fill in a missing ISIN after import.
     /// </summary>
     public virtual bool Equals(TaxEvent? other) =>
         other is not null &&
         EqualityContract == other.EqualityContract &&
         Id == other.Id &&
         AssetName == other.AssetName &&
-        Date == other.Date &&
-        Isin == other.Isin;
+        Date == other.Date;
 
-    public override int GetHashCode() => HashCode.Combine(EqualityContract, Id, AssetName, Date, Isin);
+    public override int GetHashCode() => HashCode.Combine(EqualityContract, Id, AssetName, Date);
 
+    /// <summary>
+    /// Identifies the same event imported twice. Leaves out <see cref="Isin"/>: an event saved without one (by an
+    /// older version, or entered by hand) and given one later, e.g. chosen by the user for a ticker shared by two
+    /// shares, is still the same event as its ISIN-less copy in an older file.
+    /// </summary>
     public virtual string GetDuplicateSignature()
     {
-        return $"{CanonicalAssetName}|{Date.Ticks}|{Isin}";
+        return $"{CanonicalAssetName}|{Date.Ticks}";
     }
 
     public abstract string ToSummaryString();
