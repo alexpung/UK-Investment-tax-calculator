@@ -137,6 +137,14 @@ public class ShareIdentityRegistry
     public string GetCanonicalTicker(string ticker) => ResolveByTicker(ticker)?.UniqueTicker ?? ticker;
 
     /// <summary>
+    /// Every share seen trading under <paramref name="ticker"/>. More than one when an unrelated company was later
+    /// assigned a recycled ticker: the ticker alone then cannot tell which share an event refers to.
+    /// Display names (synthetic base symbols, discriminated names) and aliases are not tickers and match nothing.
+    /// </summary>
+    public IReadOnlyList<ShareIdentity> GetSharesTradedAs(string ticker) =>
+        string.IsNullOrEmpty(ticker) ? [] : [.. _identities.Where(identity => identity.Tickers.Contains(ticker))];
+
+    /// <summary>
     /// Whether two tickers refer to the same share. Tickers unknown to the registry only match themselves.
     /// </summary>
     public bool IsSameShare(string ticker1, string ticker2)
