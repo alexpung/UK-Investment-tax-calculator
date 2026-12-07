@@ -155,11 +155,11 @@ public record TakeoverCorporateAction : CorporateAction, IChangeSection104
         }
     }
 
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
         string cashInfo = CashComponent != null
             ? $"|{CashComponent.Amount.Amount}|{CashComponent.Amount.Currency}"
             : "|NOCASH";
-        return $"TAKEOVER|{base.GetDuplicateSignature()}|{AcquiringCompanyTicker}|{OldToNewRatio}{cashInfo}";
+        return $"TAKEOVER|{base.GetDuplicateSignature(assetName)}|{AcquiringCompanyTicker}|{OldToNewRatio}{cashInfo}";
     }
 }

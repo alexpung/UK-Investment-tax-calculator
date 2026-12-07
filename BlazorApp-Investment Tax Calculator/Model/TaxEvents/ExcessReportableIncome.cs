@@ -70,9 +70,9 @@ public record ExcessReportableIncome : CorporateAction, IChangeSection104
         // before the fund distribution date take their share at the disposal (reg. 99(5)), the rest goes to the pool.
         ReportingFundCostAllocator.Apply(section104, EffectiveReportingPeriodEndDate, Date, Amount.BaseCurrencyAmount, explanation);
     }
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
-        return $"ERI|{base.GetDuplicateSignature()}|{Amount.Amount.Amount}|{Amount.Amount.Currency}|{IncomeType}";
+        return $"ERI|{base.GetDuplicateSignature(assetName)}|{Amount.Amount.Amount}|{Amount.Amount.Currency}|{IncomeType}";
     }
 }
 

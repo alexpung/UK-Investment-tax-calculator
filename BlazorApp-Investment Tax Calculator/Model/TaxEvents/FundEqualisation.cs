@@ -57,8 +57,8 @@ public record FundEqualisation : CorporateAction, IChangeSection104
         // reduction at the disposal; only the retained units' share reduces the pool.
         ReportingFundCostAllocator.Apply(section104, DateOnly.FromDateTime(ReportingPeriodEndDate.Value), Date, -Amount.BaseCurrencyAmount, explanation);
     }
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
-        return $"EQUALISATION|{base.GetDuplicateSignature()}|{Amount.Amount.Amount}|{Amount.Amount.Currency}|{RelatedEventDescription}";
+        return $"EQUALISATION|{base.GetDuplicateSignature(assetName)}|{Amount.Amount.Amount}|{Amount.Amount.Currency}|{RelatedEventDescription}";
     }
 }

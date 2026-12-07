@@ -21,9 +21,9 @@ public record Dividend : TaxEvent, ITextFilePrintable
                 $"Sterling Amount: {Proceed.BaseCurrencyAmount}, " +
                 $"Description: {Proceed.Description}";
     }
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
-        return $"DIV|{base.GetDuplicateSignature()}|{DividendType}|{Proceed.Amount.Amount}|{Proceed.Amount.Currency}";
+        return $"DIV|{base.GetDuplicateSignature(assetName)}|{DividendType}|{Proceed.Amount.Amount}|{Proceed.Amount.Currency}";
     }
     public override string ToSummaryString() => $"Dividend: {AssetName} ({Date.ToShortDateString()}) - {Proceed.Amount}";
 }

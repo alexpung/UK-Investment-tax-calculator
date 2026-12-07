@@ -81,10 +81,10 @@ public record FutureContractTrade : Trade, ISplittableToLongAndShort<FutureContr
             $"with total expense {Expenses.Sum(expenses => expenses.BaseCurrencyAmount)}"
             + GetExpensesExplanation();
     }
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
         // PositionType is left out: it depends on the other trades of the contract, not on the trade itself.
-        return $"FUTURE|{base.GetDuplicateSignature()}|{ContractValue.Amount.Amount}|{ContractValue.Amount.Currency}";
+        return $"FUTURE|{base.GetDuplicateSignature(assetName)}|{ContractValue.Amount.Amount}|{ContractValue.Amount.Currency}";
     }
 
     public override string ToSummaryString() => $"Future: {AssetName} ({Date.ToShortDateString()}) - {Quantity} {AcquisitionDisposal}";

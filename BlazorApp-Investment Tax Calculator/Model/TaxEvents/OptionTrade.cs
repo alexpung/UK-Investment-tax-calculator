@@ -35,12 +35,12 @@ public record OptionTrade : Trade
 
         return output.ToString();
     }
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
-        // We skip base.GetDuplicateSignature() because that is Trade's signature which includes GrossProceed.
+        // We skip base.GetDuplicateSignature because that is Trade's signature which includes GrossProceed.
         // GrossProceed for options can be modified by OptionHelper (e.g. from 0 to a cash settlement amount),
         // which would cause duplicate detection to fail on subsequent imports.
-        return $"OPTION|{CanonicalAssetName}|{Date.Ticks}|{Isin}|{AcquisitionDisposal}|{Quantity}|{Underlying}|{StrikePrice.Amount}|{StrikePrice.Currency}|{ExpiryDate.Ticks}|{PUTCALL}|{Multiplier}";
+        return $"OPTION|{assetName}|{Date.Ticks}|{AcquisitionDisposal}|{Quantity}|{Underlying}|{StrikePrice.Amount}|{StrikePrice.Currency}|{ExpiryDate.Ticks}|{PUTCALL}|{Multiplier}";
     }
 
     public override string ToSummaryString() => $"Option: {AssetName} ({Date.ToShortDateString()}) - {Quantity} {AcquisitionDisposal}";

@@ -103,10 +103,10 @@ public record Trade : TaxEvent, ITextFilePrintable
             $"with total expense {Expenses.Sum(expenses => expenses.BaseCurrencyAmount)}, {netExplanation}"
             + GetExpensesExplanation();
     }
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
         // GrossProceed.Amount.Amount is the decimal amount. Note: Description in DescribedMoney might differ so we skip it.
-        return $"TRADE|{base.GetDuplicateSignature()}|{AcquisitionDisposal}|{Quantity}|{GrossProceed.Amount.Amount}|{GrossProceed.Amount.Currency}";
+        return $"TRADE|{base.GetDuplicateSignature(assetName)}|{AcquisitionDisposal}|{Quantity}|{GrossProceed.Amount.Amount}|{GrossProceed.Amount.Currency}";
     }
 
     private string GetDescription()

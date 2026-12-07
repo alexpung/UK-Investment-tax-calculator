@@ -33,8 +33,8 @@ public record ReturnOfCapitalCorporateAction : CorporateAction, IChangeSection10
         return matchAdjustment;
     }
 
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
-        return $"ROC|{base.GetDuplicateSignature()}|{Amount.Amount.Amount}|{Amount.Amount.Currency}";
+        return $"ROC|{base.GetDuplicateSignature(assetName)}|{Amount.Amount.Amount}|{Amount.Amount.Currency}";
     }
 }

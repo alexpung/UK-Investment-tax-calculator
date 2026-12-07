@@ -202,8 +202,8 @@ public record StockSplit : CorporateAction, IChangeSection104
         }
     }
 
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
-        return $"STOCKSPLIT|{base.GetDuplicateSignature()}|{SplitTo}|{SplitFrom}";
+        return $"STOCKSPLIT|{base.GetDuplicateSignature(assetName)}|{SplitTo}|{SplitFrom}";
     }
 }

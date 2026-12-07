@@ -94,6 +94,36 @@ public class LegacySessionIsinResolutionTest
         reloaded.AllEvents.Count().ShouldBe(lists.AllEvents.Count());
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void TestImportingTheLegacySessionAgainFindsEveryEntryAsDuplicate(bool calculateFirst, bool chooseIsinsFirst)
+    {
+        // Choosing fills in the ISINs of the RCY entries. Their ISIN-less copies in the file are attached to one of the
+        // two funds by import order, maybe not the chosen one, so they are matched by the ticker as recorded.
+        ShareIdentityRegistry registry = new();
+        TaxEventLists lists = new();
+        lists.AddData(new JsonParseController(new AssetTypeToLoadSetting(), new ResidencyStatusRecord(), registry).ParseFile(LegacySession));
+        if (calculateFirst) registry.RegisterEvents(lists.AllEvents);
+        if (chooseIsinsFirst)
+        {
+            List<AmbiguousIsinEntry> entries = AmbiguousIsinResolver.FindAmbiguousEntries(lists.AllEvents, registry);
+            entries.ForEach(entry => entry.SelectedIsin = OldIsin);
+            AmbiguousIsinResolver.ApplySelections(entries);
+            registry.RegisterEvents(lists.AllEvents);
+        }
+        int count = lists.AllEvents.Count();
+
+        // As the import page does: parse, warn about duplicates, and skip them.
+        TaxEventLists again = new JsonParseController(new AssetTypeToLoadSetting(), new ResidencyStatusRecord(), registry).ParseFile(LegacySession);
+        registry.RegisterEvents(lists.AllEvents.Concat(again.AllEvents));
+        lists.GetDuplicates(again).GetTotalNumberOfEvents().ShouldBe(count);
+        lists.AddData(again, skipDuplicates: true);
+
+        lists.AllEvents.Count().ShouldBe(count);
+    }
+
     private static (TaxEventLists Lists, ShareIdentityRegistry Registry) Load(string json)
     {
         ShareIdentityRegistry registry = new();

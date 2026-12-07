@@ -30,9 +30,9 @@ public record InterestIncome : TaxEvent, ITextFilePrintable
                 $"Sterling Amount: {Amount.BaseCurrencyAmount}, " +
                 $"Description: {Amount.Description}";
     }
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
-        return $"INT|{base.GetDuplicateSignature()}|{InterestType}|{Amount.Amount.Amount}|{Amount.Amount.Currency}";
+        return $"INT|{base.GetDuplicateSignature(assetName)}|{InterestType}|{Amount.Amount.Amount}|{Amount.Amount.Currency}";
     }
 
     public override string ToSummaryString() => $"Income: {InterestType} ({Date.ToShortDateString()}) - {Amount.Amount}";

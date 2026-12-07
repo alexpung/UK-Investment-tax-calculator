@@ -64,13 +64,31 @@ public abstract record TaxEvent : IAssetDatedEvent
     public override int GetHashCode() => HashCode.Combine(EqualityContract, Id, AssetName, Date);
 
     /// <summary>
-    /// Identifies the same event imported twice. Leaves out <see cref="Isin"/>: an event saved without one (by an
-    /// older version, or entered by hand) and given one later, e.g. chosen by the user for a ticker shared by two
-    /// shares, is still the same event as its ISIN-less copy in an older file.
+    /// Identifies the same event imported twice, by the pool name (<see cref="CanonicalAssetName"/>), so that one
+    /// trade reported as "DIS" in one statement and "DISm" in another is matched. The import page registers the
+    /// events already loaded together with the new file's for this. See <see cref="GetDuplicateSignatures"/>.
     /// </summary>
-    public virtual string GetDuplicateSignature()
+    public string GetDuplicateSignature() => GetDuplicateSignature(CanonicalAssetName);
+
+    /// <summary>
+    /// The signatures that identify this event: by pool name and by the ticker as recorded. An imported event is a
+    /// duplicate if either matches. The ticker as recorded catches an event whose ISIN the user chose for a ticker
+    /// shared by two shares: its ISIN-less copy in an older file is attached to one of those shares by import order,
+    /// which may not be the chosen one, so its pool name can differ.
+    /// </summary>
+    public IEnumerable<string> GetDuplicateSignatures() =>
+        CanonicalAssetName == AssetName
+            ? [GetDuplicateSignature(AssetName)]
+            : [GetDuplicateSignature(CanonicalAssetName), GetDuplicateSignature(AssetName)];
+
+    /// <summary>
+    /// The event's signature under <paramref name="assetName"/>. Leaves out <see cref="Isin"/>: an event saved
+    /// without one (by an older version, or entered by hand) and given one later is still the same event as its
+    /// ISIN-less copy in an older file.
+    /// </summary>
+    public virtual string GetDuplicateSignature(string assetName)
     {
-        return $"{CanonicalAssetName}|{Date.Ticks}";
+        return $"{assetName}|{Date.Ticks}";
     }
 
     public abstract string ToSummaryString();

@@ -360,6 +360,22 @@ public class ShareIdentityRegistryTest
     }
 
     [Fact]
+    public void TestImportedTradeReportedUnderTickerVariationIsADuplicate()
+    {
+        // The same trade as "DIS" in one statement and "DISm" in another, registered together as the import page does.
+        Trade loaded = CreateTrade("DIS", "US2546871060");
+        Trade imported = CreateTrade("DISm", "US2546871060");
+        TaxEventLists existing = new() { Trades = [loaded] };
+        TaxEventLists file = new() { Trades = [imported] };
+        ShareIdentityRegistry registry = new();
+        registry.RegisterEvents(existing.AllEvents.Concat(file.AllEvents));
+
+        existing.GetDuplicates(file).Trades.ShouldHaveSingleItem().ShouldBeSameAs(imported);
+        existing.AddData(file, skipDuplicates: true);
+        existing.Trades.ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public void TestOptionTradesAreNotGivenAShareIdentity()
     {
         // Broker exports put the UNDERLYING share's ISIN on option rows. Registering them would merge every option

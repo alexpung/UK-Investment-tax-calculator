@@ -199,11 +199,11 @@ public record SpinoffCorporateAction : CorporateAction, IChangeSection104
         section104.AddAssets(Date, _transferQuantity, _transferCost, null, explanation);
     }
 
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
         string cashInfo = CashInLieu != null
             ? $"|{CashInLieu.Amount.Amount}|{CashInLieu.Amount.Currency}"
             : "|NOCASH";
-        return $"SPINOFF|{base.GetDuplicateSignature()}|{SpinoffCompanyTicker}|{SpinoffSharesPerParentShare}{cashInfo}";
+        return $"SPINOFF|{base.GetDuplicateSignature(assetName)}|{SpinoffCompanyTicker}|{SpinoffSharesPerParentShare}{cashInfo}";
     }
 }

@@ -84,11 +84,11 @@ public record PartnerTransferCorporateAction : CorporateAction, IChangeSection10
         section104.AddAssets(Date, Quantity, addedCost, null, explanation);
     }
 
-    public override string GetDuplicateSignature()
+    public override string GetDuplicateSignature(string assetName)
     {
         decimal transferAmount = TransferredCost?.Amount.Amount ?? 0m;
         string transferCurrency = TransferredCost?.Amount.Currency ?? "NA";
         decimal transferFx = TransferredCost?.FxRate ?? 0m;
-        return $"PARTNERTRANSFER|{base.GetDuplicateSignature()}|{Direction}|{Quantity}|{transferAmount}|{transferCurrency}|{transferFx}";
+        return $"PARTNERTRANSFER|{base.GetDuplicateSignature(assetName)}|{Direction}|{Quantity}|{transferAmount}|{transferCurrency}|{transferFx}";
     }
 }
