@@ -69,6 +69,7 @@ public class IBXmlParseTest
         IList<StockSplit> parsedData = IBXmlStockSplitParser.ParseXml(_xmlDoc);
         parsedData.Count.ShouldBe(1);
         parsedData[0].AssetName.ShouldBe("ABC");
+        parsedData[0].Isin.ShouldBeEmpty(); // No isin attribute in this statement: still read.
         parsedData[0].Date.ShouldBe(DateTime.Parse("03-May-21 20:25:00", CultureInfo.InvariantCulture));
         parsedData[0].SplitFrom.ShouldBe(1);
         parsedData[0].SplitTo.ShouldBe(2);

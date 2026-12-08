@@ -41,7 +41,8 @@ public static class AmbiguousIsinResolver
     {
         Dictionary<string, IReadOnlyList<IsinChoice>> choicesByTicker = [];
         List<AmbiguousIsinEntry> entries = [];
-        foreach (TaxEvent taxEvent in taxEvents.Where(taxEvent => string.IsNullOrEmpty(taxEvent.Isin)))
+        // Derivatives have no share identity: they are matched by their own asset name, so no ISIN is needed.
+        foreach (TaxEvent taxEvent in taxEvents.Where(taxEvent => string.IsNullOrEmpty(taxEvent.Isin) && ShareIdentityRegistry.IsShareEvent(taxEvent)))
         {
             if (!choicesByTicker.TryGetValue(taxEvent.AssetName, out IReadOnlyList<IsinChoice>? choices))
             {

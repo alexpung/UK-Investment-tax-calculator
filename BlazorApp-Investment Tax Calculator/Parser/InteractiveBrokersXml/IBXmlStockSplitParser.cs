@@ -32,6 +32,9 @@ public static class IBXmlStockSplitParser
         return new StockSplit
         {
             AssetName = element.GetAttribute("symbol"),
+            // Identifies the share the split applies to. Without it the symbol alone could match a pool shown under
+            // that name, e.g. "ABC" for a fund traded as "ABCl" and "ABCm".
+            Isin = element.GetOptionalAttribute("isin"),
             Date = XmlParserHelper.ParseDate(element.GetAttribute("dateTime")),
             SplitTo = int.Parse(matchResult.Groups[1].Value),
             SplitFrom = int.Parse(matchResult.Groups[2].Value),

@@ -1,7 +1,12 @@
 using InvestmentTaxCalculator.Enumerations;
 using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.TaxEvents;
+using InvestmentTaxCalculator.Model.UkTaxModel;
+using InvestmentTaxCalculator.Model.UkTaxModel.Stocks;
+using InvestmentTaxCalculator.Parser.InteractiveBrokersXml;
 using InvestmentTaxCalculator.Services;
+
+using System.Xml.Linq;
 
 using System.Globalization;
 
@@ -357,6 +362,30 @@ public class ShareIdentityRegistryTest
         ShareIdentityRegistry registry = new();
         registry.RegisterEvents([trade1, trade2]);
         trade1.GetDuplicateSignature().ShouldBe(trade2.GetDuplicateSignature());
+    }
+
+    [Fact]
+    public void TestImportedSplitOfAnotherShareDoesNotSplitAPoolShownUnderItsSymbol()
+    {
+        // A fund bought as ABCl and ABCm is shown as "ABC". IB reports a split of an unrelated share with symbol ABC
+        // (e.g. one held before the statement period): it is told apart by its ISIN.
+        Trade buyLondon = CreateTrade("ABCl", "IE00FUND0001") with { Quantity = 100, AssetType = AssetCategoryType.FUND };
+        Trade buyMilan = CreateTrade("ABCm", "IE00FUND0001") with { Quantity = 100, AssetType = AssetCategoryType.FUND };
+        StockSplit split = IBXmlStockSplitParser.ParseXml(XElement.Parse(
+            @"<CorporateActions><CorporateAction symbol=""ABC"" isin=""US0000ABC001"" description=""ABC SPLIT 2 FOR 1"" dateTime=""03-Jul-21 20:25:00"" type=""FS""/></CorporateActions>"))
+            .ShouldHaveSingleItem();
+        TaxEventLists lists = new();
+        lists.AddData([buyLondon, buyMilan, split]);
+        ShareIdentityRegistry registry = new();
+        registry.RegisterEvents(lists.AllEvents);
+
+        split.ShareIdentity.ShouldNotBeSameAs(buyLondon.ShareIdentity);
+        ResidencyStatusRecord residencyStatusRecord = new();
+        UkSection104Pools pools = new(new UKTaxYear(), residencyStatusRecord, registry);
+        new UkTradeCalculator(pools, lists, new TradeTaxCalculationFactory(residencyStatusRecord), registry).CalculateTax();
+        // The two shares now clash on the name ABC, so each is shown with its ISIN.
+        pools.GetExistingOrInitialise("ABC (IE00FUND0001)").Quantity.ShouldBe(200m);
+        pools.GetExistingOrInitialise("ABC (US0000ABC001)").Quantity.ShouldBe(0m);
     }
 
     [Fact]

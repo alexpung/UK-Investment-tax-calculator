@@ -31,6 +31,18 @@ public class ShareIdentityRegistry
     public event Action? OnChange;
 
     /// <summary>
+    /// Increases whenever the identities are rebuilt or the manual links change. Identity objects are replaced on
+    /// each rebuild, so anything holding on to them can tell when to look them up again.
+    /// </summary>
+    public int Version { get; private set; }
+
+    private void Changed()
+    {
+        Version++;
+        OnChange?.Invoke();
+    }
+
+    /// <summary>
     /// Rebuild the share identities from the given tax events and attach the resolved identity to each event.
     /// Call whenever the set of imported tax events changes. Manual links are kept and re-applied.
     /// </summary>
@@ -69,7 +81,7 @@ public class ShareIdentityRegistry
             // share by ISIN, and a stale identity from an earlier registration must not survive.
             taxEvent.ShareIdentity = IsShareEvent(taxEvent) ? ResolveForEvent(taxEvent) : null;
         }
-        OnChange?.Invoke();
+        Changed();
     }
 
     /// <summary>
@@ -81,7 +93,7 @@ public class ShareIdentityRegistry
     /// same reason; their long and short positions are kept apart by position type, not by name.
     /// Without an identity these events fall back to exact asset name matching, the correct rule for a contract.
     /// </summary>
-    private static bool IsShareEvent(TaxEvent taxEvent) =>
+    public static bool IsShareEvent(TaxEvent taxEvent) =>
         taxEvent is not (OptionTrade or FutureContractTrade or CashSettlement);
 
     /// <summary>
@@ -172,7 +184,7 @@ public class ShareIdentityRegistry
         _manualLinks.Add(new ShareIdentityLink(reference, linkedReference));
         ApplyManualLinks();
         IndexUniqueTickers();
-        OnChange?.Invoke();
+        Changed();
     }
 
     /// <summary>
@@ -181,7 +193,7 @@ public class ShareIdentityRegistry
     public void RemoveLink(ShareIdentityLink linkToRemove)
     {
         _manualLinks.Remove(linkToRemove);
-        OnChange?.Invoke();
+        Changed();
     }
 
     /// <summary>
@@ -203,7 +215,7 @@ public class ShareIdentityRegistry
         _identityByTicker.Clear();
         _identityByIsin.Clear();
         _manualLinks.Clear();
-        OnChange?.Invoke();
+        Changed();
     }
 
     private static bool IsSameLink(ShareIdentityLink link, string reference, string linkedReference) =>
@@ -238,6 +250,8 @@ public class ShareIdentityRegistry
     /// recycled ticker ("RCY (GB00RCYNEW02)"), and can change when more data is imported; the ISIN does not.
     /// The most recent trade or income event on or before the date is used, preferring events carrying an ISIN; when
     /// none is that early (e.g. a reporting period ending before the first purchase recorded), the earliest event.
+    /// When that event has no ISIN, the ISIN is taken from the share's earliest event after the date that has one,
+    /// so the entry still identifies the share if another share traded under the ticker.
     /// Membership is decided by the event data rather than by object identity, so it still holds after the registry
     /// has re-registered the events and replaced the identity objects. Null when no event belongs to the share.
     /// </summary>
@@ -248,11 +262,25 @@ public class ShareIdentityRegistry
             .Where(taxEvent => string.IsNullOrEmpty(taxEvent.Isin)
                 ? shareIdentity.Tickers.Contains(taxEvent.AssetName)
                 : shareIdentity.MatchesIsin(taxEvent.Isin))];
-        List<TaxEvent> eventsWithIsin = [.. shareEvents.Where(taxEvent => !string.IsNullOrEmpty(taxEvent.Isin))];
-        List<TaxEvent> candidates = eventsWithIsin.Count > 0 ? eventsWithIsin : shareEvents;
-        TaxEvent? reference = candidates.Where(taxEvent => taxEvent.Date <= date).MaxBy(taxEvent => taxEvent.Date)
-            ?? candidates.MinBy(taxEvent => taxEvent.Date);
-        return reference is null ? null : new ShareReference(reference.AssetName, reference.Isin);
+        TaxEvent? reference = MostRecentOnOrBefore(shareEvents, date);
+        if (reference is null) return null;
+        string isin = string.IsNullOrEmpty(reference.Isin)
+            ? shareEvents.Where(taxEvent => !string.IsNullOrEmpty(taxEvent.Isin)).MinBy(taxEvent => taxEvent.Date)?.Isin ?? string.Empty
+            : reference.Isin;
+        return new ShareReference(reference.AssetName, isin);
+    }
+
+    /// <summary>
+    /// The latest event on or before <paramref name="date"/>, preferring events with an ISIN; when none is that
+    /// early, the earliest event, again preferring events with an ISIN.
+    /// </summary>
+    private static TaxEvent? MostRecentOnOrBefore(List<TaxEvent> events, DateTime date)
+    {
+        List<TaxEvent> onOrBefore = [.. events.Where(taxEvent => taxEvent.Date <= date)];
+        List<TaxEvent> withIsin = [.. events.Where(taxEvent => !string.IsNullOrEmpty(taxEvent.Isin))];
+        return onOrBefore.Where(taxEvent => !string.IsNullOrEmpty(taxEvent.Isin)).MaxBy(taxEvent => taxEvent.Date)
+            ?? onOrBefore.MaxBy(taxEvent => taxEvent.Date)
+            ?? (withIsin.Count > 0 ? withIsin : events).MinBy(taxEvent => taxEvent.Date);
     }
 
     /// <summary>

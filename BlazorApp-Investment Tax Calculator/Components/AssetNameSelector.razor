@@ -122,12 +122,17 @@ else
         }
 
         DateOnly? holdingDate = HoldingDate.HasValue ? DateOnly.FromDateTime(HoldingDate.Value) : null;
+        // A pool keeps the identity object of the last calculation, which the registry has replaced if the events
+        // changed since (e.g. a trade's ISIN edited): link each pool to the share as the registry knows it now.
+        Dictionary<string, ShareIdentity> currentIdentities = ShareIdentityRegistry.Identities
+            .GroupBy(identity => identity.UniqueTicker, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
 
         _options = Section104Pools.GetSection104s()
             .Where(pool => !hasCategoryFilter || allowedAssetNames.Contains(pool.AssetName))
             .Where(pool => !hasIncludedAssetsFilter || includedAssetNames.Contains(pool.AssetName))
             .Where(pool => !RequirePositiveHoldingOnDate || holdingDate == null || (pool.GetLastSection104History(holdingDate.Value)?.NewQuantity ?? 0) > 0)
-            .Select(pool => new AssetNameOption(pool.AssetName, pool.ShareIdentity))
+            .Select(pool => new AssetNameOption(pool.AssetName, currentIdentities.GetValueOrDefault(pool.AssetName) ?? pool.ShareIdentity))
             .DistinctBy(option => option.Name, StringComparer.OrdinalIgnoreCase)
             .OrderBy(option => option.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -159,7 +164,9 @@ else
             // apart by a manual link. Neither the pool count nor the event counts need change when that happens,
             // so include the identity state or the list goes stale after linking/unlinking shares.
             ShareIdentityRegistry.Identities.Count.ToString(),
-            ShareIdentityRegistry.ManualLinks.Count.ToString());
+            ShareIdentityRegistry.ManualLinks.Count.ToString(),
+            // Rebuilt identities replace the ones the options are linked to, even when the counts stay the same.
+            ShareIdentityRegistry.Version.ToString());
     }
 
     private async Task OnValueChangedInternal(object? value)

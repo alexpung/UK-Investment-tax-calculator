@@ -1,5 +1,6 @@
 using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.TaxEvents;
+using InvestmentTaxCalculator.Services;
 
 using NSubstitute;
 
@@ -199,6 +200,26 @@ public class TaxEventListsTests
         existing.GetDuplicates(imported).GetTotalNumberOfEvents().ShouldBe(2);
         existing.AddData(imported, skipDuplicates: true);
         existing.GetTotalNumberOfEvents().ShouldBe(2);
+    }
+
+    [Fact]
+    public void GetDuplicates_KeepsAlikeTradesOfSharesWithDifferentIsins()
+    {
+        // Two unrelated funds traded as RCY, with the same trade on the same day: not duplicates of each other.
+        Trade oldFund = new()
+        {
+            AssetName = "RCY", Isin = "GB00RCYOLD01", Date = new DateTime(2023, 3, 5), Quantity = 100,
+            AcquisitionDisposal = InvestmentTaxCalculator.Enumerations.TradeType.ACQUISITION, GrossProceed = new DescribedMoney(1500, "GBP", 1),
+        };
+        Trade newFund = oldFund with { Isin = "GB00RCYNEW02" };
+        ShareIdentityRegistry registry = new();
+        TaxEventLists existing = new() { Trades = [oldFund] };
+        TaxEventLists imported = new() { Trades = [newFund] };
+        registry.RegisterEvents(existing.AllEvents.Concat(imported.AllEvents));
+
+        existing.GetDuplicates(imported).GetTotalNumberOfEvents().ShouldBe(0);
+        existing.AddData(imported, skipDuplicates: true);
+        existing.Trades.Count.ShouldBe(2);
     }
 
     [Fact]

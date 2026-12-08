@@ -89,6 +89,21 @@ public class AmbiguousIsinResolverTest
     }
 
     [Fact]
+    public void TestDerivativesAreNotAskedAbout()
+    {
+        // Derivatives are matched by their own asset name, not by share identity: no ISIN is needed.
+        OptionTrade option = new()
+        {
+            AssetName = "RCY", Date = new DateTime(2022, 6, 1), AcquisitionDisposal = TradeType.ACQUISITION, Quantity = 1,
+            GrossProceed = new DescribedMoney(100m, "GBP", 1m), Underlying = "RCY", StrikePrice = new WrappedMoney(10m),
+            ExpiryDate = new DateTime(2022, 12, 16), PUTCALL = PUTCALL.CALL, Multiplier = 100,
+        };
+        TaxEventLists lists = CreateLists(OldFundBuy(), NewFundBuy(), option);
+
+        Find(lists, out _).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void TestSharesLinkedByTheUserAreOneChoice()
     {
         // The ISIN changed without a ticker change, and the user linked the two ISINs: RCY names one share.

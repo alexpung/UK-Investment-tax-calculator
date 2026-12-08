@@ -56,6 +56,25 @@ public class ShareIdentityRegistryShareReferenceTest
     }
 
     [Fact]
+    public void TestEarlierEventWithoutIsinGivesTheTickerOnTheDate()
+    {
+        // The fund was bought as OLDF in a file without ISINs, and later as NEWF with its ISIN.
+        Trade firstBuy = CreateTrade("OLDF", string.Empty, new DateTime(2023, 2, 1));
+        Trade laterBuy = CreateTrade("NEWF", "GB00REN00001", new DateTime(2024, 2, 1));
+        List<TaxEvent> events = [firstBuy, laterBuy];
+        ShareIdentityRegistry registry = new();
+        registry.LinkShares("OLDF", "NEWF");
+        registry.RegisterEvents(events);
+        ShareIdentity identity = registry.Resolve("NEWF")!;
+
+        // The ticker in force on the date, with the share's ISIN so the entry still identifies it.
+        ShareIdentityRegistry.FindShareReferenceAt(identity, events, new DateTime(2023, 6, 30))
+            .ShouldBe(new ShareReference("OLDF", "GB00REN00001"));
+        ShareIdentityRegistry.FindShareReferenceAt(identity, events, new DateTime(2024, 6, 30))
+            .ShouldBe(new ShareReference("NEWF", "GB00REN00001"));
+    }
+
+    [Fact]
     public void TestRecycledTickerReferencesEachFundByItsOwnIsin()
     {
         Trade oldFundBuy = CreateTrade("RCY", "GB00RCYOLD01", new DateTime(2021, 1, 12));

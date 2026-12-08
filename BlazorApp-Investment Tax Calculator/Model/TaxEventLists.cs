@@ -67,14 +67,24 @@ public record TaxEventLists : IDividendLists, ITradeAndCorporateActionList
     }
 
     /// <summary>
-    /// An imported event is a duplicate of an existing one if any of their signatures match (see
-    /// <see cref="TaxEvent.GetDuplicateSignatures"/>).
+    /// An imported event is a duplicate of an existing one if their signatures by pool name match, or if any of their
+    /// signatures match (see <see cref="TaxEvent.GetDuplicateSignatures"/>) and their ISINs do not contradict each
+    /// other. The second rule finds the ISIN-less copy of an entry whose ISIN was filled in later, but two shares
+    /// that traded under the same ticker with different ISINs are different shares, however alike their trades.
     /// </summary>
     private static List<T> Duplicates<T>(IEnumerable<T> existing, IEnumerable<T> imported) where T : TaxEvent
     {
-        HashSet<string> existingSignatures = [.. existing.SelectMany(taxEvent => taxEvent.GetDuplicateSignatures())];
-        return [.. imported.Where(taxEvent => taxEvent.GetDuplicateSignatures().Any(existingSignatures.Contains))];
+        List<T> existingList = [.. existing];
+        HashSet<string> existingByPoolName = [.. existingList.Select(taxEvent => taxEvent.GetDuplicateSignature())];
+        ILookup<string, string?> isinsBySignature = existingList
+            .SelectMany(taxEvent => taxEvent.GetDuplicateSignatures().Select(signature => (Signature: signature, taxEvent.Isin)))
+            .ToLookup(pair => pair.Signature, pair => (string?)pair.Isin);
+        return [.. imported.Where(taxEvent => existingByPoolName.Contains(taxEvent.GetDuplicateSignature()) ||
+            taxEvent.GetDuplicateSignatures().Any(signature => isinsBySignature[signature].Any(isin => IsinsAgree(isin, taxEvent.Isin))))];
     }
+
+    private static bool IsinsAgree(string? isin, string? otherIsin) =>
+        string.IsNullOrEmpty(isin) || string.IsNullOrEmpty(otherIsin) || string.Equals(isin, otherIsin, StringComparison.OrdinalIgnoreCase);
 
     private static List<T> WithoutDuplicates<T>(IEnumerable<T> existing, IEnumerable<T> imported) where T : TaxEvent
     {

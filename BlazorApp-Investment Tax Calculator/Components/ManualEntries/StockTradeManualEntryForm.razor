@@ -33,7 +33,7 @@
             <div class="col-md-3">
                 @* Tells apart shares that traded under the same ticker, e.g. one recycled by an unrelated company. *@
                 <label class="form-label">ISIN (optional)</label>
-                <RadzenTextBox @bind-Value="@_isin" Placeholder="Optional ISIN" class="w-100" />
+                <RadzenTextBox Value="@_isin" ValueChanged="@OnIsinChanged" Placeholder="Optional ISIN" class="w-100" />
                 @if (LoadedIsinMayNotFit)
                 {
                     <div class="form-text text-warning-emphasis">
@@ -96,9 +96,9 @@
     private string _assetName = string.Empty;
     private string _isin = string.Empty;
     private ShareIdentity? _selectedShare;
-    // The ISIN this form filled in for _selectedShare, to tell it apart from one the user typed or the trade being
-    // edited was saved with, which the form never changes.
-    private string _autoIsin = string.Empty;
+    // Whether the form filled in _isin for _selectedShare. One the user typed, or the trade being edited was saved
+    // with, is never changed by the form, even when it has the same value.
+    private bool _isinFilledByForm;
     // The asset and ISIN of the trade being edited, to point out an ISIN that may no longer fit a changed asset.
     private string _loadedAssetName = string.Empty;
     private string _loadedIsin = string.Empty;
@@ -122,7 +122,7 @@
     private bool IsEditing => EditingTaxEventId.HasValue;
     // An ISIN the user typed, or the trade being edited was saved with, is kept when the asset or date changes; one
     // they cleared counts as none.
-    private bool IsIsinTypedByUser => !string.IsNullOrWhiteSpace(_isin) && _isin != _autoIsin;
+    private bool IsIsinTypedByUser => !_isinFilledByForm && !string.IsNullOrWhiteSpace(_isin);
     // The edited trade's ISIN is still there but the asset changed: the user decides whether it still applies.
     private bool LoadedIsinMayNotFit => IsEditing && !string.IsNullOrEmpty(_loadedIsin) &&
         string.Equals(_isin.Trim(), _loadedIsin, StringComparison.OrdinalIgnoreCase) &&
@@ -215,11 +215,21 @@
     private void OnShareSelected(ShareIdentity? share)
     {
         _selectedShare = share;
-        bool userTypedIsin = IsIsinTypedByUser;
-        _autoIsin = share is null
+        if (!IsIsinTypedByUser) FillIsinForSelectedShare();
+    }
+
+    private void OnIsinChanged(string isin)
+    {
+        _isin = isin;
+        _isinFilledByForm = false;
+    }
+
+    private void FillIsinForSelectedShare()
+    {
+        _isin = _selectedShare is null
             ? string.Empty
-            : ShareIdentityRegistry.FindShareReferenceAt(share, TaxEventLists.AllEvents, _date)?.Isin ?? string.Empty;
-        if (!userTypedIsin) _isin = _autoIsin;
+            : ShareIdentityRegistry.FindShareReferenceAt(_selectedShare, TaxEventLists.AllEvents, _date)?.Isin ?? string.Empty;
+        _isinFilledByForm = true;
     }
 
     /// <summary>
@@ -229,17 +239,13 @@
     private void OnDateChanged(DateTime date)
     {
         _date = date;
-        if (_selectedShare is not null && !IsIsinTypedByUser)
-        {
-            _autoIsin = ShareIdentityRegistry.FindShareReferenceAt(_selectedShare, TaxEventLists.AllEvents, _date)?.Isin ?? string.Empty;
-            _isin = _autoIsin;
-        }
+        if (_selectedShare is not null && !IsIsinTypedByUser) FillIsinForSelectedShare();
     }
 
     /// <summary>
     /// The ticker and ISIN to record. A share picked from the list may be shown under a name it never traded under
     /// (e.g. "RCY (GB00RCYOLD01)" for a recycled ticker); the trade is then recorded under the ticker the share was
-    /// held under on the trade date instead.
+    /// held under on the trade date instead. The ISIN is saved as the form shows it, even if the user cleared it.
     /// </summary>
     private (string AssetName, string Isin) GetShareReference()
     {
@@ -248,7 +254,7 @@
         if (_selectedShare is not null && !_selectedShare.Tickers.Contains(assetName) &&
             ShareIdentityRegistry.FindShareReferenceAt(_selectedShare, TaxEventLists.AllEvents, _date) is ShareReference share)
         {
-            return (share.Ticker, string.IsNullOrEmpty(isin) ? share.Isin : isin);
+            return (share.Ticker, isin);
         }
         return (assetName, isin);
     }
@@ -274,7 +280,7 @@
         _isin = trade.Isin;
         _selectedShare = null;
         // The trade's own ISIN, which the form never changes; LoadedIsinMayNotFit points it out if the asset changes.
-        _autoIsin = string.Empty;
+        _isinFilledByForm = false;
         _loadedAssetName = trade.AssetName;
         _loadedIsin = trade.Isin;
         _tradeType = trade.AcquisitionDisposal;
@@ -342,7 +348,7 @@
         _assetName = string.Empty;
         _isin = string.Empty;
         _selectedShare = null;
-        _autoIsin = string.Empty;
+        _isinFilledByForm = false;
         _loadedAssetName = string.Empty;
         _loadedIsin = string.Empty;
         _quantity = 1m;
