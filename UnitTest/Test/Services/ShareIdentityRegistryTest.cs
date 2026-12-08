@@ -365,6 +365,39 @@ public class ShareIdentityRegistryTest
     }
 
     [Fact]
+    public void TestLinkByNamesDiscriminatedByIsinSurvivesRebuild()
+    {
+        // Ferguson put a new US holding company on top in Aug 2024: same ticker FERG, new ISIN. Until linked, the two
+        // ISINs are two shares shown as "FERG (JE00BJVNSS43)" and "FERG (US31488V1070)", the names the share
+        // identity page offers for the link.
+        Trade buy = CreateTrade("FERG", "JE00BJVNSS43", "12-Jan-23 10:00:00");
+        Trade sell = CreateTrade("FERG", "US31488V1070", "15-Oct-24 15:30:00") with { AcquisitionDisposal = TradeType.DISPOSAL };
+        Trade isinlessBuy = CreateTrade("FERG", string.Empty, "01-Nov-24 10:00:00");
+        List<TaxEvent> events = [buy, sell, isinlessBuy];
+        ShareIdentityRegistry registry = new();
+        registry.RegisterEvents(events);
+        registry.Identities.Count.ShouldBe(2);
+
+        registry.LinkShares("FERG (JE00BJVNSS43)", "FERG (US31488V1070)");
+        // Calculating rebuilds the identities.
+        registry.RegisterEvents(events);
+        ShouldBeOneShare(registry);
+        // Loading a saved session starts from the stored link alone.
+        ShareIdentityRegistry reloaded = new();
+        reloaded.ImportManualLinks(registry.ManualLinks);
+        reloaded.RegisterEvents(events);
+        ShouldBeOneShare(reloaded);
+
+        void ShouldBeOneShare(ShareIdentityRegistry rebuilt)
+        {
+            rebuilt.Identities.Count.ShouldBe(1);
+            buy.ShareIdentity.ShouldBeSameAs(sell.ShareIdentity);
+            buy.CanonicalAssetName.ShouldBe("FERG");
+            AmbiguousIsinResolver.FindAmbiguousEntries(events, rebuilt).ShouldBeEmpty();
+        }
+    }
+
+    [Fact]
     public void TestImportedSplitOfAnotherShareDoesNotSplitAPoolShownUnderItsSymbol()
     {
         // A fund bought as ABCl and ABCm is shown as "ABC". IB reports a split of an unrelated share with symbol ABC
