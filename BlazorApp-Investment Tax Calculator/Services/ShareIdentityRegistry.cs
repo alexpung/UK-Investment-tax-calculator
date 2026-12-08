@@ -142,16 +142,21 @@ public class ShareIdentityRegistry
 
     /// <summary>
     /// The share a name like "FERG (JE00BJVNSS43)" refers to: the share with that ISIN, if it traded under that
-    /// ticker. The share identity page offers such names when two shares clash on a ticker, e.g. for the very case a
-    /// manual link is for, a new ISIN under the same ticker. The names are only indexed after manual links are
-    /// applied, so when the identities are rebuilt, a link saved under them must be resolved by the ISIN.
+    /// ticker or under an exchange suffixed variation of it ("ABC (I)" for a share seen as "ABCl" and "ABCm", even
+    /// after a later trade under another ticker changed the name it is shown under). The share identity page offers
+    /// such names when two shares clash on a ticker, e.g. for the very case a manual link is for, a new ISIN under
+    /// the same ticker. The names are only indexed after manual links are applied, so when the identities are
+    /// rebuilt, a link saved under them must be resolved by the ISIN.
     /// </summary>
     private ShareIdentity? ResolveByUniqueName(string name)
     {
         Match match = UniqueNamePattern.Match(name);
         if (!match.Success) return null;
         ShareIdentity? identity = _identityByIsin.GetValueOrDefault(match.Groups["isin"].Value);
-        return identity is not null && identity.MatchesTicker(match.Groups["ticker"].Value) ? identity : null;
+        string ticker = match.Groups["ticker"].Value;
+        bool tradedUnderTicker = identity is not null && (identity.MatchesTicker(ticker) ||
+            identity.Tickers.Any(observed => ShareIdentity.StripExchangeSuffix(observed) == ticker));
+        return tradedUnderTicker ? identity : null;
     }
 
     private ShareIdentity? ResolveByBaseSymbol(string baseSymbol)

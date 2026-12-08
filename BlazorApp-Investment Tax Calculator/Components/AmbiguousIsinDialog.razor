@@ -25,18 +25,24 @@
         </div>
         <table class="table table-sm align-middle mb-0">
             <thead>
-                <tr><th style="width:110px">Date</th><th>Entry</th><th style="width:320px">Share</th></tr>
+                <tr><th style="width:150px">Date</th><th>Entry</th><th style="width:320px">Share</th></tr>
             </thead>
             <tbody>
                 @foreach (AmbiguousIsinEntry entry in group)
                 {
                     <tr>
-                        <td>@entry.TaxEvent.Date.ToString("d")</td>
-                        <td>@entry.Description</td>
+                        <td>@entry.DateText</td>
+                        <td>
+                            <div>@entry.Description</div>
+                            @if (!string.IsNullOrEmpty(entry.RecordedDescription))
+                            {
+                                <div class="asset-option-details">@entry.RecordedDescription</div>
+                            }
+                        </td>
                         <td>
                             <RadzenDropDown TValue="string" Data="@choices" TextProperty="@nameof(IsinChoice.Isin)" ValueProperty="@nameof(IsinChoice.Isin)"
                                             @bind-Value="@entry.SelectedIsin" Placeholder="Choose share" Style="width:100%"
-                                            aria-label="@($"Share for {entry.Description} on {entry.TaxEvent.Date:d}")">
+                                            aria-label="@($"Share for {entry.Description} on {entry.DateText}")">
                                 <Template Context="item">
                                     @{ IsinChoice choice = (IsinChoice)item; }
                                     <div>@choice.Isin</div>

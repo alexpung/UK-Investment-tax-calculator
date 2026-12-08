@@ -223,6 +223,30 @@ public class TaxEventListsTests
     }
 
     [Fact]
+    public void GetDuplicates_ComparesIsinsOfDerivatives()
+    {
+        // Derivatives have no share identity, so their pool name is their recorded name: alike option trades with
+        // different ISINs are not duplicates, while the same trade with the same or no ISIN is.
+        OptionTrade option = new()
+        {
+            AssetName = "ABC 240119C00010000", Isin = "US0000ABC001", Date = new DateTime(2023, 6, 1), Quantity = 1,
+            AcquisitionDisposal = InvestmentTaxCalculator.Enumerations.TradeType.ACQUISITION, GrossProceed = new DescribedMoney(100, "GBP", 1),
+            Underlying = "ABC", StrikePrice = new WrappedMoney(10m), ExpiryDate = new DateTime(2024, 1, 19),
+            PUTCALL = PUTCALL.CALL, Multiplier = 100,
+        };
+        TaxEventLists existing = new() { OptionTrades = [option] };
+        TaxEventLists otherIsin = new() { OptionTrades = [option with { Isin = "US0000XYZ002" }] };
+        TaxEventLists sameIsin = new() { OptionTrades = [option with { }] };
+        TaxEventLists noIsin = new() { OptionTrades = [option with { Isin = string.Empty }] };
+        ShareIdentityRegistry registry = new();
+        registry.RegisterEvents(existing.AllEvents.Concat(otherIsin.AllEvents).Concat(sameIsin.AllEvents).Concat(noIsin.AllEvents));
+
+        existing.GetDuplicates(otherIsin).GetTotalNumberOfEvents().ShouldBe(0);
+        existing.GetDuplicates(sameIsin).GetTotalNumberOfEvents().ShouldBe(1);
+        existing.GetDuplicates(noIsin).GetTotalNumberOfEvents().ShouldBe(1);
+    }
+
+    [Fact]
     public void Equality_IgnoresIsinSoFillingItInKeepsTheHashCode()
     {
         Trade trade = new()

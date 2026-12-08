@@ -67,20 +67,24 @@ public record TaxEventLists : IDividendLists, ITradeAndCorporateActionList
     }
 
     /// <summary>
-    /// An imported event is a duplicate of an existing one if their signatures by pool name match, or if any of their
-    /// signatures match (see <see cref="TaxEvent.GetDuplicateSignatures"/>) and their ISINs do not contradict each
-    /// other. The second rule finds the ISIN-less copy of an entry whose ISIN was filled in later, but two shares
-    /// that traded under the same ticker with different ISINs are different shares, however alike their trades.
+    /// An imported event is a duplicate of an existing one if any of their signatures match (see
+    /// <see cref="TaxEvent.GetDuplicateSignatures"/>) and their ISINs do not contradict each other. Two entries under
+    /// the same ticker with different ISINs are different shares or contracts, however alike, while an entry without
+    /// an ISIN is still found as the copy of one whose ISIN was filled in later. A match by pool name between two
+    /// events with a share identity needs no ISIN check: the registry already decided they are the same share (e.g.
+    /// one ISIN replacing another, linked by the user). Derivatives have no share identity, so their ISINs are always
+    /// compared.
     /// </summary>
     private static List<T> Duplicates<T>(IEnumerable<T> existing, IEnumerable<T> imported) where T : TaxEvent
     {
         List<T> existingList = [.. existing];
-        HashSet<string> existingByPoolName = [.. existingList.Select(taxEvent => taxEvent.GetDuplicateSignature())];
-        ILookup<string, string?> isinsBySignature = existingList
-            .SelectMany(taxEvent => taxEvent.GetDuplicateSignatures().Select(signature => (Signature: signature, taxEvent.Isin)))
-            .ToLookup(pair => pair.Signature, pair => (string?)pair.Isin);
-        return [.. imported.Where(taxEvent => existingByPoolName.Contains(taxEvent.GetDuplicateSignature()) ||
-            taxEvent.GetDuplicateSignatures().Any(signature => isinsBySignature[signature].Any(isin => IsinsAgree(isin, taxEvent.Isin))))];
+        ILookup<string, T> existingByPoolName = existingList.ToLookup(taxEvent => taxEvent.GetDuplicateSignature());
+        ILookup<string, T> existingBySignature = existingList
+            .SelectMany(taxEvent => taxEvent.GetDuplicateSignatures().Select(signature => (Signature: signature, Event: taxEvent)))
+            .ToLookup(pair => pair.Signature, pair => pair.Event);
+        return [.. imported.Where(taxEvent =>
+            existingByPoolName[taxEvent.GetDuplicateSignature()].Any(other => taxEvent.ShareIdentity is not null && other.ShareIdentity is not null) ||
+            taxEvent.GetDuplicateSignatures().Any(signature => existingBySignature[signature].Any(other => IsinsAgree(other.Isin, taxEvent.Isin))))];
     }
 
     private static bool IsinsAgree(string? isin, string? otherIsin) =>

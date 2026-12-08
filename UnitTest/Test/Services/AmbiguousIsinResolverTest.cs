@@ -67,6 +67,30 @@ public class AmbiguousIsinResolverTest
     }
 
     [Fact]
+    public void TestAlikeEntriesAreToldApartByTimeAndRecordedDescription()
+    {
+        // Two sales alike but for the time and the description the broker recorded.
+        Trade morning = CreateTrade("RCY", string.Empty, new DateTime(2022, 6, 1, 9, 30, 0), TradeType.DISPOSAL, 100, 1500m) with { Description = "RECYCLED TICKER OLD CO PLC" };
+        Trade afternoon = CreateTrade("RCY", string.Empty, new DateTime(2022, 6, 1, 15, 0, 0), TradeType.DISPOSAL, 100, 1500m) with { Description = "RECYCLED TICKER NEW CO PLC" };
+        TaxEventLists lists = CreateLists(OldFundBuy(), NewFundBuy(), morning, afternoon, CreateEri(string.Empty));
+
+        List<AmbiguousIsinEntry> entries = Find(lists, out _);
+
+        AmbiguousIsinEntry first = entries.Single(entry => entry.TaxEvent == morning);
+        first.DateText.ShouldBe(new DateTime(2022, 6, 1, 9, 30, 0).ToString("g"));
+        first.RecordedDescription.ShouldBe("RECYCLED TICKER OLD CO PLC");
+        entries.Single(entry => entry.TaxEvent == afternoon).RecordedDescription.ShouldBe("RECYCLED TICKER NEW CO PLC");
+        // Recorded with the amount, as Interactive Investor does; the manual form's label for the amount is not shown.
+        Trade ledgerSale = CreateTrade("RCY", string.Empty, new DateTime(2022, 7, 1), TradeType.DISPOSAL, 10, 150m) with
+            { GrossProceed = new DescribedMoney(150m, "GBP", 1m, "RECYCLED TICKER : 10 @ 15.00") };
+        AmbiguousIsinResolver.GetRecordedDescription(ledgerSale).ShouldBe("RECYCLED TICKER : 10 @ 15.00");
+        Trade manualSale = ledgerSale with { GrossProceed = new DescribedMoney(150m, "GBP", 1m, "Gross proceed") };
+        AmbiguousIsinResolver.GetRecordedDescription(manualSale).ShouldBeEmpty();
+        // No time recorded: the date alone.
+        entries.Single(entry => entry.TaxEvent is ExcessReportableIncome).DateText.ShouldBe(new DateTime(2022, 6, 30).ToString("d"));
+    }
+
+    [Fact]
     public void TestEntryWithoutIsinIsNotAskedAboutWhenOnlyOneIsinTradedUnderTheTicker()
     {
         // The ISIN-less sale is taken to belong to the one fund known as RCY.

@@ -398,6 +398,31 @@ public class ShareIdentityRegistryTest
     }
 
     [Fact]
+    public void TestLinkByBaseSymbolNameSurvivesALaterTickerChange()
+    {
+        // A fund seen as ABCl and ABCm clashes with a company really trading as ABC, so the share identity page
+        // offers it as "ABC (IE00FUND0001)". The user links it to OTHER. The fund later trades as XYZ, which becomes
+        // the name it is shown under.
+        Trade buyLondon = CreateTrade("ABCl", "IE00FUND0001", "10-Jan-22 10:00:00");
+        Trade buyMilan = CreateTrade("ABCm", "IE00FUND0001", "10-Feb-22 10:00:00");
+        Trade otherCompany = CreateTrade("ABC", "US0000ABC001", "10-Mar-22 10:00:00");
+        Trade other = CreateTrade("OTHER", "IE00OTHER001", "10-Apr-22 10:00:00");
+        List<TaxEvent> events = [buyLondon, buyMilan, otherCompany, other];
+        ShareIdentityRegistry registry = new();
+        registry.RegisterEvents(events);
+        buyLondon.CanonicalAssetName.ShouldBe("ABC (IE00FUND0001)");
+        registry.LinkShares("ABC (IE00FUND0001)", "OTHER");
+
+        Trade renamed = CreateTrade("XYZ", "IE00FUND0001", "10-May-22 10:00:00");
+        events.Add(renamed);
+        registry.RegisterEvents(events);
+
+        renamed.ShareIdentity.ShouldBeSameAs(other.ShareIdentity);
+        buyLondon.ShareIdentity.ShouldBeSameAs(other.ShareIdentity);
+        otherCompany.ShareIdentity.ShouldNotBeSameAs(other.ShareIdentity);
+    }
+
+    [Fact]
     public void TestImportedSplitOfAnotherShareDoesNotSplitAPoolShownUnderItsSymbol()
     {
         // A fund bought as ABCl and ABCm is shown as "ABC". IB reports a split of an unrelated share with symbol ABC

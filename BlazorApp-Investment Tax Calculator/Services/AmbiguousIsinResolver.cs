@@ -23,6 +23,17 @@ public class AmbiguousIsinEntry(TaxEvent taxEvent, IReadOnlyList<IsinChoice> cho
     public string? SelectedIsin { get; set; }
 
     public string Description => AmbiguousIsinResolver.Describe(TaxEvent);
+
+    /// <summary>
+    /// The description the broker or user recorded with the entry (e.g. the company name), which can tell apart
+    /// entries that are otherwise alike. Empty when none was recorded.
+    /// </summary>
+    public string RecordedDescription => AmbiguousIsinResolver.GetRecordedDescription(TaxEvent);
+
+    /// <summary>
+    /// The date, with the time when one was recorded: alike entries on the same day may differ only by it.
+    /// </summary>
+    public string DateText => TaxEvent.Date.TimeOfDay == TimeSpan.Zero ? TaxEvent.Date.ToString("d") : TaxEvent.Date.ToString("g");
 }
 
 /// <summary>
@@ -87,6 +98,22 @@ public static class AmbiguousIsinResolver
         }
         return [.. choices.OrderByDescending(choice => choice.LastSeen).Select(choice => choice.Choice)];
     }
+
+    /// <summary>
+    /// The description recorded with a trade (without the notes the calculation adds), or with an income entry's
+    /// amount. Some brokers record a trade's description with its amount instead (Interactive Investor's "META
+    /// PLATFORMS : 20 @ 150.00"); the manual trade form labels the amount "Gross proceed", which says nothing.
+    /// </summary>
+    public static string GetRecordedDescription(TaxEvent taxEvent) => (taxEvent switch
+    {
+        Trade trade when !string.IsNullOrWhiteSpace(trade.SavedDescription) => trade.SavedDescription,
+        Trade trade when trade.GrossProceed.Description != ManualTradeAmountLabel => trade.GrossProceed.Description,
+        Dividend dividend => dividend.Proceed.Description,
+        InterestIncome interest => interest.Amount.Description,
+        _ => string.Empty,
+    }).Trim();
+
+    private const string ManualTradeAmountLabel = "Gross proceed";
 
     /// <summary>
     /// What the entry is, for the user to recognise it; the dialog shows its date and ticker separately.
