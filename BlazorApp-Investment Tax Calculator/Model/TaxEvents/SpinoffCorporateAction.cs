@@ -89,7 +89,7 @@ public record SpinoffCorporateAction : CorporateAction, IChangeSection104
     public override void ChangeSection104(UkSection104 section104)
     {
         // Phase 1: Process the parent company (reduce cost basis)
-        if (section104.MatchesAsset(AssetName))
+        if (section104.MatchesAsset(CanonicalAssetName))
         {
             ProcessParentCompany(section104);
         }

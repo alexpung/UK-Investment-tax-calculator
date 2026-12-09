@@ -21,27 +21,19 @@ public abstract record TaxEvent : IAssetDatedEvent
     public ShareIdentity? ShareIdentity { get; set; }
 
     /// <summary>
-    /// The single name all ticker variations of this share resolve to, used for grouping and duplicate detection.
-    /// Unique per share identity, so two unrelated companies that shared a recycled ticker do not group together.
-    /// Falls back to <see cref="AssetName"/> when no identity is attached or the asset name was changed after
-    /// registration.
+    /// The name this event's share is grouped and reported under: the unique name of its share identity, unique per
+    /// share, so two unrelated companies that shared a recycled ticker do not group together. Falls back to
+    /// <see cref="AssetName"/> when the event has no share identity (a derivative, or not registered yet).
     /// </summary>
     [JsonIgnore]
-    public string CanonicalAssetName =>
-        ShareIdentity is not null && ShareIdentity.MatchesTicker(AssetName) ? ShareIdentity.UniqueTicker : AssetName;
+    public string CanonicalAssetName => ShareIdentity?.UniqueTicker ?? AssetName;
 
     /// <summary>
-    /// Whether the given ticker refers to the same asset as this event, matching any recorded ticker variation of
-    /// the share identity. Without an identity only the exact asset name matches.
+    /// Whether the given ticker or name refers to this event's share, matching any recorded ticker variation of the
+    /// share identity. Without an identity only the exact asset name matches.
     /// </summary>
-    public bool IsSameAsset(string assetName)
-    {
-        if (ShareIdentity is not null && ShareIdentity.MatchesTicker(AssetName))
-        {
-            return ShareIdentity.MatchesTicker(assetName);
-        }
-        return string.Equals(AssetName, assetName, StringComparison.Ordinal);
-    }
+    public bool IsSameAsset(string assetName) =>
+        ShareIdentity is not null ? ShareIdentity.MatchesTicker(assetName) : string.Equals(AssetName, assetName, StringComparison.Ordinal);
 
     protected TaxEvent()
     {
@@ -63,9 +55,27 @@ public abstract record TaxEvent : IAssetDatedEvent
 
     public override int GetHashCode() => HashCode.Combine(EqualityContract, Id, AssetName, Date, Isin);
 
+    /// <summary>
+    /// The fields an imported event must share with an existing one to be a duplicate of it, apart from the share:
+    /// whether both refer to the same share is decided by <see cref="IsSameShareByRecord"/>, from the ticker and
+    /// ISIN as recorded, so an ISIN filled in after import still matches the copy without one in an older file.
+    /// </summary>
     public virtual string GetDuplicateSignature()
     {
-        return $"{CanonicalAssetName}|{Date.Ticks}|{Isin}";
+        return $"{Date.Ticks}";
+    }
+
+    /// <summary>
+    /// Whether two events were recorded for the same share: both have the same ISIN, or their tickers are the same
+    /// apart from an exchange suffix ("DIS" and "DISm") and their ISINs do not conflict (equal, or one missing).
+    /// Uses only what is recorded on the events, so it does not depend on the share identities.
+    /// </summary>
+    public bool IsSameShareByRecord(TaxEvent other)
+    {
+        bool bothHaveIsin = !string.IsNullOrEmpty(Isin) && !string.IsNullOrEmpty(other.Isin);
+        if (bothHaveIsin) return string.Equals(Isin, other.Isin, StringComparison.OrdinalIgnoreCase);
+        return string.Equals(AssetName, other.AssetName, StringComparison.Ordinal) ||
+               string.Equals(ShareIdentity.StripExchangeSuffix(AssetName), ShareIdentity.StripExchangeSuffix(other.AssetName), StringComparison.Ordinal);
     }
 
     public abstract string ToSummaryString();

@@ -5,21 +5,30 @@ using InvestmentTaxCalculator.Model.TaxEvents;
 namespace InvestmentTaxCalculator.Services;
 
 /// <summary>
-/// Builds and holds the <see cref="ShareIdentity"/> of every imported share so that tax events can be matched by
-/// share identity instead of by exact ticker string. Events sharing an ISIN are recognised as the same share even
-/// when the ticker differs (rename, exchange suffix). A ticker match alone only joins two shares automatically when
-/// there is no conflicting ISIN evidence (e.g. one of the events carries no ISIN, such as a stock split). A ticker
-/// carrying a genuinely new ISIN is NOT auto-joined to whatever currently owns that ticker: the same ticker/new-ISIN
-/// pattern is produced both by a legitimate re-issue (same company, new ISIN) and by an unrelated company later
-/// being assigned a ticker recycled from a delisted one, and the two cannot be told apart from the data alone. Such
-/// cases, like a Newco insertion where both ticker and ISIN change, require a manual link via <see cref="LinkShares"/>.
+/// Builds and holds the <see cref="ShareIdentity"/> of every imported share, so tax events are matched by share
+/// instead of by exact ticker string. The shares are worked out from the events in one pass, so the result does not
+/// depend on the order the events were imported in:
+/// <list type="number">
+/// <item>Every ISIN is a share. All tickers recorded with that ISIN (renames, exchange suffixes) belong to it.</item>
+/// <item>A ticker only ever recorded without an ISIN is a share of its own.</item>
+/// <item>Manual links (<see cref="LinkShares"/>) join shares, e.g. the old and new ISIN of a Newco insertion. The
+/// same ticker with a new ISIN is never joined automatically: it is produced both by a re-issue of the same share and
+/// by an unrelated company being given a recycled ticker, and the data cannot tell the two apart.</item>
+/// <item>An event without an ISIN belongs to the share whose ISIN events used its ticker (the exact ticker, else the
+/// same ticker without an exchange suffix). When that is more than one share nothing is guessed: the event is listed
+/// in <see cref="UnresolvedEvents"/> until the user chooses its share, which fills in its ISIN.</item>
+/// </list>
+/// The name a share is shown and pooled under (<see cref="ShareIdentity.UniqueTicker"/>) is derived from the data
+/// and changes with it, so it is only used for display and lookups, never stored on an event.
 /// </summary>
 public class ShareIdentityRegistry
 {
     private readonly List<ShareIdentity> _identities = [];
-    private readonly Dictionary<string, ShareIdentity> _identityByTicker = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ShareIdentity> _identityByIsin = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ShareIdentity> _identityByName = new(StringComparer.Ordinal);
     private readonly List<ShareIdentityLink> _manualLinks = [];
+    private readonly List<UnresolvedShareEvent> _unresolvedEvents = [];
+    private List<TaxEvent> _events = [];
 
     public IReadOnlyList<ShareIdentity> Identities => _identities;
 
@@ -27,6 +36,12 @@ public class ShareIdentityRegistry
     /// User declared links between share references (ticker or ISIN), kept so they can be exported and re-imported.
     /// </summary>
     public IReadOnlyList<ShareIdentityLink> ManualLinks => _manualLinks;
+
+    /// <summary>
+    /// Events without an ISIN whose ticker was used by more than one share. They have no share identity until the
+    /// user chooses one with <see cref="ChooseShares"/>, and the tax calculation refuses to run while any remain.
+    /// </summary>
+    public IReadOnlyList<UnresolvedShareEvent> UnresolvedEvents => _unresolvedEvents;
 
     public event Action? OnChange;
 
@@ -36,22 +51,8 @@ public class ShareIdentityRegistry
     /// </summary>
     public void RegisterEvents(IEnumerable<TaxEvent> taxEvents)
     {
-        List<TaxEvent> taxEventList = taxEvents as List<TaxEvent> ?? [.. taxEvents];
-        _identities.Clear();
-        _identityByTicker.Clear();
-        _identityByIsin.Clear();
-        foreach (TaxEvent taxEvent in taxEventList.Where(IsShareEvent))
-        {
-            RegisterSingleEvent(taxEvent);
-        }
-        ApplyManualLinks();
-        IndexUniqueTickers();
-        foreach (TaxEvent taxEvent in taxEventList)
-        {
-            // Derivatives are explicitly cleared rather than left alone: resolving one would find the underlying
-            // share by ISIN, and a stale identity from an earlier registration must not survive.
-            taxEvent.ShareIdentity = IsShareEvent(taxEvent) ? ResolveForEvent(taxEvent) : null;
-        }
+        _events = [.. taxEvents];
+        Build();
         OnChange?.Invoke();
     }
 
@@ -67,40 +68,202 @@ public class ShareIdentityRegistry
     private static bool IsShareEvent(TaxEvent taxEvent) =>
         taxEvent is not (OptionTrade or FutureContractTrade or CashSettlement);
 
-    /// <summary>
-    /// Resolve the identity for a specific event, preferring its own ISIN (a reliable unique identifier) over the
-    /// ticker when both are known and point to different identities, e.g. when the ticker has been reused by an
-    /// unrelated share and only a ticker lookup would otherwise pick the wrong one.
-    /// </summary>
-    private ShareIdentity? ResolveForEvent(TaxEvent taxEvent)
+    private static bool HasIsin(TaxEvent taxEvent) => !string.IsNullOrEmpty(taxEvent.Isin);
+
+    private void Build()
     {
-        if (!string.IsNullOrEmpty(taxEvent.Isin) && _identityByIsin.TryGetValue(taxEvent.Isin, out ShareIdentity? byIsin))
+        _identities.Clear();
+        _identityByIsin.Clear();
+        _identityByName.Clear();
+        _unresolvedEvents.Clear();
+        List<TaxEvent> shareEvents = [];
+        foreach (TaxEvent taxEvent in _events)
         {
-            return byIsin;
+            // Cleared rather than left alone, so no identity from an earlier registration survives.
+            taxEvent.ShareIdentity = null;
+            if (IsShareEvent(taxEvent) && !string.IsNullOrEmpty(taxEvent.AssetName)) shareEvents.Add(taxEvent);
         }
-        return ResolveByTicker(taxEvent.AssetName);
+
+        // 1. Every ISIN is a share. Remember which ISINs each ticker was recorded with.
+        Dictionary<string, HashSet<string>> isinsByTicker = new(StringComparer.Ordinal);
+        foreach (TaxEvent taxEvent in shareEvents.Where(HasIsin))
+        {
+            if (!_identityByIsin.ContainsKey(taxEvent.Isin))
+            {
+                ShareIdentity identity = CreateIdentity(taxEvent.AssetName);
+                identity.AddIsin(taxEvent.Isin);
+                _identityByIsin[taxEvent.Isin] = identity;
+            }
+            if (!isinsByTicker.TryGetValue(taxEvent.AssetName, out HashSet<string>? isins))
+            {
+                isins = new(StringComparer.Ordinal);
+                isinsByTicker[taxEvent.AssetName] = isins;
+            }
+            isins.Add(taxEvent.Isin);
+        }
+
+        // 2. A ticker never recorded with an ISIN is a share of its own.
+        Dictionary<string, ShareIdentity> identityByTickerOnly = new(StringComparer.Ordinal);
+        foreach (TaxEvent taxEvent in shareEvents.Where(taxEvent => !HasIsin(taxEvent)))
+        {
+            if (FindIsins(taxEvent.AssetName, isinsByTicker).Count == 0 && !identityByTickerOnly.ContainsKey(taxEvent.AssetName))
+            {
+                identityByTickerOnly[taxEvent.AssetName] = CreateIdentity(taxEvent.AssetName);
+            }
+        }
+
+        // 3. Manual links join shares.
+        foreach (ShareIdentityLink link in _manualLinks)
+        {
+            ShareIdentity? identity = ResolveLinkReference(link.Reference, isinsByTicker, identityByTickerOnly);
+            ShareIdentity? linkedIdentity = ResolveLinkReference(link.LinkedReference, isinsByTicker, identityByTickerOnly);
+            if (identity is null || linkedIdentity is null || ReferenceEquals(identity, linkedIdentity)) continue;
+            Merge(identity, linkedIdentity, identityByTickerOnly);
+        }
+
+        // 4. Attach each event to its share.
+        foreach (TaxEvent taxEvent in shareEvents)
+        {
+            ShareIdentity? identity;
+            if (HasIsin(taxEvent))
+            {
+                identity = _identityByIsin[taxEvent.Isin];
+            }
+            else
+            {
+                List<ShareIdentity> candidates = [.. FindIsins(taxEvent.AssetName, isinsByTicker)
+                    .Select(isin => _identityByIsin[isin])
+                    .Distinct()];
+                identity = candidates.Count switch
+                {
+                    0 => identityByTickerOnly[taxEvent.AssetName],
+                    1 => candidates[0],
+                    _ => null
+                };
+                if (identity is null)
+                {
+                    _unresolvedEvents.Add(new UnresolvedShareEvent(taxEvent, candidates));
+                    continue;
+                }
+            }
+            taxEvent.ShareIdentity = identity;
+            identity.RecordObservation(taxEvent.AssetName, taxEvent.Isin, taxEvent.Date);
+            if (taxEvent is Trade { AssetType: AssetCategoryType.STOCK or AssetCategoryType.FUND } trade)
+            {
+                identity.AddFullName(GetFullName(trade), taxEvent.Date);
+            }
+        }
+
+        IndexNames();
     }
 
     /// <summary>
-    /// The identity holding the given ticker (any recorded variation or the primary ticker), or null if unknown.
+    /// The ISINs recorded with the ticker, or else with the same ticker without its exchange suffix (IBKR reports one
+    /// share bought on two exchanges as e.g. "VWRLl" and "VWRLm", and other brokers or a manual entry as "VWRL").
+    /// </summary>
+    private static HashSet<string> FindIsins(string ticker, Dictionary<string, HashSet<string>> isinsByTicker)
+    {
+        if (isinsByTicker.TryGetValue(ticker, out HashSet<string>? isins)) return isins;
+        string baseSymbol = ShareIdentity.StripExchangeSuffix(ticker);
+        if (string.IsNullOrEmpty(baseSymbol)) return [];
+        return [.. isinsByTicker
+            .Where(pair => ShareIdentity.StripExchangeSuffix(pair.Key) == baseSymbol)
+            .SelectMany(pair => pair.Value)];
+    }
+
+    /// <summary>
+    /// A link reference is an ISIN, or a ticker of exactly one share (as recorded or without exchange suffix).
+    /// </summary>
+    private ShareIdentity? ResolveLinkReference(string reference, Dictionary<string, HashSet<string>> isinsByTicker,
+        Dictionary<string, ShareIdentity> identityByTickerOnly)
+    {
+        if (_identityByIsin.TryGetValue(reference, out ShareIdentity? byIsin)) return byIsin;
+        if (identityByTickerOnly.TryGetValue(reference, out ShareIdentity? byTicker)) return byTicker;
+        List<ShareIdentity> matches = [.. FindIsins(reference, isinsByTicker).Select(isin => _identityByIsin[isin]).Distinct()];
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    private ShareIdentity CreateIdentity(string ticker)
+    {
+        ShareIdentity identity = new(ticker);
+        _identities.Add(identity);
+        return identity;
+    }
+
+    private void Merge(ShareIdentity keep, ShareIdentity absorbed, Dictionary<string, ShareIdentity> identityByTickerOnly)
+    {
+        keep.MergeFrom(absorbed);
+        _identities.Remove(absorbed);
+        foreach (string isin in absorbed.Isins) _identityByIsin[isin] = keep;
+        foreach (string ticker in identityByTickerOnly.Where(pair => ReferenceEquals(pair.Value, absorbed)).Select(pair => pair.Key).ToList())
+        {
+            identityByTickerOnly[ticker] = keep;
+        }
+    }
+
+    /// <summary>
+    /// Give every identity a name that is unique across the registry, then index the names for lookups.
+    ///
+    /// Two identities share a primary ticker whenever a ticker was recycled by an unrelated company. Everything
+    /// downstream (Section 104 pool keys, trade grouping) keys on that name, so leaving it ambiguous would pool two
+    /// unrelated shares. Clashing identities are therefore told apart by their current ISIN, e.g. "RCY (GB00RCYNEW02)".
+    ///
+    /// Lookups by name find a share by that unique name, by a ticker only one share used, or by its primary ticker
+    /// (which can be a base symbol never traded, e.g. "CWR" for "CWRl" + "CWRm") unless that is another share's ticker.
+    /// A ticker used by more than one share finds none.
+    /// </summary>
+    private void IndexNames()
+    {
+        foreach (ShareIdentity identity in _identities)
+        {
+            identity.SetUniqueSuffix(string.Empty);
+        }
+        foreach (IGrouping<string, ShareIdentity> clashingIdentities in _identities.GroupBy(identity => identity.PrimaryTicker)
+                                                                                  .Where(group => group.Count() > 1))
+        {
+            int ordinal = 0;
+            foreach (ShareIdentity identity in clashingIdentities)
+            {
+                ordinal++;
+                identity.SetUniqueSuffix(GetCurrentIsin(identity) ?? $"#{ordinal}");
+            }
+        }
+        foreach (ShareIdentity identity in _identities)
+        {
+            _identityByName[identity.UniqueTicker] = identity;
+        }
+        foreach (IGrouping<string, ShareIdentity> tickerOwners in _identities
+                     .SelectMany(identity => identity.Tickers.Select(ticker => (Ticker: ticker, Identity: identity)))
+                     .GroupBy(pair => pair.Ticker, pair => pair.Identity))
+        {
+            if (tickerOwners.Distinct().Count() == 1) _identityByName.TryAdd(tickerOwners.Key, tickerOwners.First());
+        }
+        HashSet<string> allTickers = [.. _identities.SelectMany(identity => identity.Tickers)];
+        foreach (ShareIdentity identity in _identities.Where(identity => !allTickers.Contains(identity.PrimaryTicker)))
+        {
+            _identityByName.TryAdd(identity.PrimaryTicker, identity);
+        }
+    }
+
+    /// <summary>
+    /// The identity found by the given ticker or name, or null if unknown or ambiguous.
     /// </summary>
     public ShareIdentity? ResolveByTicker(string ticker)
     {
         if (string.IsNullOrEmpty(ticker)) return null;
-        return _identityByTicker.GetValueOrDefault(ticker);
+        return _identityByName.GetValueOrDefault(ticker);
     }
 
     /// <summary>
-    /// The identity holding the given ticker or ISIN, or null if unknown. A reference no identity holds directly
-    /// falls back to an exchange suffix insensitive match: users refer to a share by its base symbol (e.g. "SDLF")
-    /// while the imported data may only ever carry a suffixed variation (e.g. "SDLFl"), and a manual link typed
-    /// with the base symbol must still find that share. Only an unambiguous match counts - null when the base
-    /// symbol belongs to more than one share.
+    /// The identity holding the given ticker, name or ISIN, or null if unknown. A reference no identity holds
+    /// directly falls back to an exchange suffix insensitive match: users refer to a share by its base symbol (e.g.
+    /// "SDLF") while the imported data may only carry a suffixed variation (e.g. "SDLFl"). Only an unambiguous match
+    /// counts.
     /// </summary>
     public ShareIdentity? Resolve(string tickerOrIsin)
     {
         if (string.IsNullOrEmpty(tickerOrIsin)) return null;
-        return _identityByTicker.GetValueOrDefault(tickerOrIsin)
+        return ResolveByTicker(tickerOrIsin)
             ?? _identityByIsin.GetValueOrDefault(tickerOrIsin)
             ?? ResolveByBaseSymbol(tickerOrIsin);
     }
@@ -115,7 +278,7 @@ public class ShareIdentityRegistry
     /// <summary>
     /// The single name all variations of a ticker resolve to, used as grouping key and display name.
     /// Unique across shares, so a ticker recycled by an unrelated company does not resolve to the same name as the
-    /// original holder of that ticker. An unknown ticker resolves to itself.
+    /// original holder of that ticker. An unknown or ambiguous ticker resolves to itself.
     /// </summary>
     public string GetCanonicalTicker(string ticker) => ResolveByTicker(ticker)?.UniqueTicker ?? ticker;
 
@@ -133,9 +296,57 @@ public class ShareIdentityRegistry
     }
 
     /// <summary>
+    /// The ticker and ISIN the share was recorded with at the given date, to store on a new entry for that share:
+    /// the latest event with an ISIN on or before the date, else the share's earliest event with an ISIN, else (a
+    /// share only ever recorded without an ISIN) its latest ticker on or before the date with no ISIN.
+    /// </summary>
+    public ShareReference GetReferenceAt(ShareIdentity identity, DateTime date)
+    {
+        List<TaxEvent> events = [.. _events.Where(taxEvent => ReferenceEquals(taxEvent.ShareIdentity, identity)).OrderBy(taxEvent => taxEvent.Date)];
+        TaxEvent? withIsin = events.LastOrDefault(taxEvent => HasIsin(taxEvent) && taxEvent.Date <= date) ?? events.FirstOrDefault(HasIsin);
+        if (withIsin is not null) return new ShareReference(withIsin.AssetName, withIsin.Isin);
+        TaxEvent? latest = events.LastOrDefault(taxEvent => taxEvent.Date <= date) ?? events.FirstOrDefault();
+        return new ShareReference(latest?.AssetName ?? identity.PrimaryTicker, string.Empty);
+    }
+
+    /// <summary>
+    /// The share to offer first for an unresolved event: of the shares whose ISIN events used its ticker, the one
+    /// that most recently started using it on or before the event's date. Null when none had started by then.
+    /// </summary>
+    public ShareIdentity? SuggestShare(UnresolvedShareEvent unresolvedEvent)
+    {
+        string baseSymbol = ShareIdentity.StripExchangeSuffix(unresolvedEvent.Event.AssetName);
+        DateTime date = unresolvedEvent.Event.Date;
+        return unresolvedEvent.Candidates
+            .Select(candidate => (Candidate: candidate, FirstSeen: _events
+                .Where(taxEvent => ReferenceEquals(taxEvent.ShareIdentity, candidate) && HasIsin(taxEvent) &&
+                                   ShareIdentity.StripExchangeSuffix(taxEvent.AssetName) == baseSymbol)
+                .Select(taxEvent => (DateTime?)taxEvent.Date)
+                .Min()))
+            .Where(pair => pair.FirstSeen <= date)
+            .OrderByDescending(pair => pair.FirstSeen)
+            .Select(pair => pair.Candidate)
+            .FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Record the user's choice of share for events without an ISIN, by filling in the ISIN the chosen share was
+    /// recorded with at the event's date, then rebuild the identities.
+    /// </summary>
+    public void ChooseShares(IEnumerable<(TaxEvent Event, ShareIdentity Share)> choices)
+    {
+        foreach ((TaxEvent taxEvent, ShareIdentity share) in choices)
+        {
+            taxEvent.Isin = GetReferenceAt(share, taxEvent.Date).Isin;
+        }
+        Build();
+        OnChange?.Invoke();
+    }
+
+    /// <summary>
     /// Record that two share references (each a ticker or an ISIN) refer to the same share, e.g. the old and the
     /// new company of a Newco insertion where both ticker and ISIN changed. The link is persisted with exported
-    /// data and re-applied on every registration.
+    /// data and applied on every registration.
     /// </summary>
     public void LinkShares(string reference, string linkedReference)
     {
@@ -145,17 +356,20 @@ public class ShareIdentityRegistry
         if (reference == linkedReference) return;
         if (_manualLinks.Exists(link => IsSameLink(link, reference, linkedReference))) return;
         _manualLinks.Add(new ShareIdentityLink(reference, linkedReference));
-        ApplyManualLinks();
-        IndexUniqueTickers();
+        Build();
         OnChange?.Invoke();
     }
 
     /// <summary>
-    /// Remove a previously added manual link. Takes effect for matching after the next <see cref="RegisterEvents"/>.
+    /// A reference to store in a manual link for the share: its current ISIN, or for a share without an ISIN its
+    /// primary ticker. Never the display name, which changes with the data.
     /// </summary>
+    public static string GetLinkReference(ShareIdentity identity) => GetCurrentIsin(identity) ?? identity.PrimaryTicker;
+
     public void RemoveLink(ShareIdentityLink linkToRemove)
     {
         _manualLinks.Remove(linkToRemove);
+        Build();
         OnChange?.Invoke();
     }
 
@@ -174,10 +388,9 @@ public class ShareIdentityRegistry
 
     public void Clear()
     {
-        _identities.Clear();
-        _identityByTicker.Clear();
-        _identityByIsin.Clear();
+        _events = [];
         _manualLinks.Clear();
+        Build();
         OnChange?.Invoke();
     }
 
@@ -185,125 +398,9 @@ public class ShareIdentityRegistry
         (link.Reference == reference && link.LinkedReference == linkedReference) ||
         (link.Reference == linkedReference && link.LinkedReference == reference);
 
-    private void RegisterSingleEvent(TaxEvent taxEvent)
-    {
-        string ticker = taxEvent.AssetName;
-        if (string.IsNullOrEmpty(ticker)) return;
-        string isin = taxEvent.Isin;
-        ShareIdentity? tickerIdentity = _identityByTicker.GetValueOrDefault(ticker);
-        ShareIdentity? isinIdentity = string.IsNullOrEmpty(isin) ? null : _identityByIsin.GetValueOrDefault(isin);
-        ShareIdentity identity;
-        if (isinIdentity is not null)
-        {
-            // The ISIN has been seen before: trust it over the ticker, even when the ticker currently belongs to a
-            // different identity (e.g. a reused ticker), since ISINs reliably identify a single instrument.
-            identity = isinIdentity;
-            if (tickerIdentity is not null && !ReferenceEquals(tickerIdentity, isinIdentity) && CanJoinOnTickerAlone(tickerIdentity, isin))
-            {
-                Merge(isinIdentity, tickerIdentity);
-            }
-        }
-        else if (tickerIdentity is not null && CanJoinOnTickerAlone(tickerIdentity, isin))
-        {
-            // Ticker matches and there is no conflicting ISIN evidence (no ISIN on this event, or the ticker's
-            // identity has none recorded yet): safe to treat as the same share.
-            identity = tickerIdentity;
-        }
-        else
-        {
-            // Either an unknown ticker, or a ticker whose identity already carries a different, confirmed ISIN:
-            // don't assume it's the same share (it may be an unrelated company assigned a recycled ticker).
-            // Kept as a separate identity unless the user links them explicitly via LinkShares.
-            identity = CreateIdentity(ticker, taxEvent.Date);
-        }
-        identity.RecordObservation(ticker, isin, taxEvent.Date);
-        // Only a best-effort fallback for events without an ISIN to key off: reflects whichever identity most
-        // recently claimed this ticker, which can be ambiguous when the ticker is shared by two identities.
-        _identityByTicker[ticker] = identity;
-        if (!string.IsNullOrEmpty(isin))
-        {
-            _identityByIsin[isin] = identity;
-        }
-        if (taxEvent is Trade { AssetType: AssetCategoryType.STOCK or AssetCategoryType.FUND } trade)
-        {
-            identity.AddFullName(GetFullName(trade), taxEvent.Date);
-        }
-    }
-
-    /// <summary>
-    /// Whether it is safe to treat <paramref name="candidateIdentity"/> as the share for a ticker match alone: true
-    /// when the event carries no ISIN, the identity has no ISIN recorded yet, or the ISIN already belongs to it.
-    /// False means the identity is already confirmed to a different ISIN, so a ticker match alone is not enough
-    /// evidence (it may be a re-issue, or it may be an unrelated share that reused the ticker).
-    /// </summary>
-    private static bool CanJoinOnTickerAlone(ShareIdentity candidateIdentity, string isin) =>
-        string.IsNullOrEmpty(isin) || candidateIdentity.Isins.Count == 0 || candidateIdentity.Isins.Contains(isin);
-
-    private ShareIdentity CreateIdentity(string ticker, DateTime lastSeen)
-    {
-        ShareIdentity identity = new(ticker, lastSeen);
-        _identities.Add(identity);
-        return identity;
-    }
-
-    private void Merge(ShareIdentity keep, ShareIdentity absorbed)
-    {
-        keep.MergeFrom(absorbed);
-        _identities.Remove(absorbed);
-        foreach (string ticker in absorbed.Tickers) _identityByTicker[ticker] = keep;
-        foreach (string isin in absorbed.Isins) _identityByIsin[isin] = keep;
-    }
-
-    private void ApplyManualLinks()
-    {
-        foreach (ShareIdentityLink link in _manualLinks)
-        {
-            ShareIdentity? identity = Resolve(link.Reference);
-            ShareIdentity? linkedIdentity = Resolve(link.LinkedReference);
-            if (identity is null || linkedIdentity is null || ReferenceEquals(identity, linkedIdentity)) continue;
-            Merge(identity, linkedIdentity);
-        }
-    }
-
-    /// <summary>
-    /// Give every identity a grouping name that is unique across the registry, then index it.
-    ///
-    /// Two identities can share a primary ticker whenever a ticker was recycled by an unrelated company: each keeps
-    /// its own identity here, but both would report as e.g. "RCY". Everything downstream (Section 104 pool keys,
-    /// trade grouping, duplicate detection) keys on that string, so leaving it ambiguous silently pools two
-    /// unrelated shares and lets one take the other's acquisition cost. Clashing identities are therefore
-    /// discriminated by their current ISIN, e.g. "RCY (GB00RCYNEW02)".
-    ///
-    /// The primary ticker can also be a base symbol that never occurred in the data (e.g. "CWR" for "CWRl" +
-    /// "CWRm"), so index it too and lookups by the displayed name find the identity. A real ticker of another
-    /// identity wins.
-    /// </summary>
-    private void IndexUniqueTickers()
-    {
-        foreach (ShareIdentity identity in _identities)
-        {
-            identity.SetUniqueSuffix(string.Empty);
-        }
-        foreach (IGrouping<string, ShareIdentity> clashingIdentities in _identities.GroupBy(identity => identity.PrimaryTicker)
-                                                                                  .Where(group => group.Count() > 1))
-        {
-            int ordinal = 0;
-            foreach (ShareIdentity identity in clashingIdentities)
-            {
-                ordinal++;
-                identity.SetUniqueSuffix(GetCurrentIsin(identity) ?? $"#{ordinal}");
-            }
-        }
-        foreach (ShareIdentity identity in _identities)
-        {
-            _identityByTicker.TryAdd(identity.PrimaryTicker, identity);
-            _identityByTicker.TryAdd(identity.UniqueTicker, identity);
-        }
-    }
-
     /// <summary>
     /// The most recently seen ISIN of the identity, i.e. the one in force after any Newco insertion, or null when
-    /// the identity has no ISIN at all (only events without one, such as stock splits).
+    /// the identity has no ISIN at all.
     /// </summary>
     private static string? GetCurrentIsin(ShareIdentity identity) =>
         identity.Isins.OrderByDescending(isin => identity.GetIsinLastSeen(isin) ?? DateTime.MinValue).FirstOrDefault();
@@ -320,3 +417,13 @@ public class ShareIdentityRegistry
         return (lineBreak >= 0 ? description[..lineBreak] : description).Trim();
     }
 }
+
+/// <summary>
+/// An event without an ISIN whose ticker was used by more than one share, and the shares it may belong to.
+/// </summary>
+public record UnresolvedShareEvent(TaxEvent Event, IReadOnlyList<ShareIdentity> Candidates);
+
+/// <summary>
+/// A ticker and ISIN (empty when unknown) as recorded on a tax event.
+/// </summary>
+public record ShareReference(string Ticker, string Isin);

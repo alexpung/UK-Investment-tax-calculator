@@ -1,4 +1,4 @@
-using InvestmentTaxCalculator.Model;
+﻿using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Parser;
 using InvestmentTaxCalculator.Services;
 
@@ -48,7 +48,7 @@ public partial class ImportFile : IDisposable
                     ShowDividendRegionUnknownWarning(events);
                     // Build share identities over already imported events and the new file together, so a symbol
                     // pair split across statements (e.g. "DIS" in one and "DISm" in another) resolves to the same
-                    // share, and duplicate signatures are compared using the canonical asset names.
+                    // share in the lists shown while importing.
                     ShareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents.Concat(events.AllEvents));
                     ExecutionState executionState = await CheckDuplicateAndConfirm(events);
                     if (executionState is ExecutionState.SKIP_FILE) continue;

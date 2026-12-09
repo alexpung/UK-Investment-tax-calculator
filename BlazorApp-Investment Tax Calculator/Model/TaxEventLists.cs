@@ -32,21 +32,13 @@ public record TaxEventLists : IDividendLists, ITradeAndCorporateActionList
     {
         if (skipDuplicates)
         {
-            var existingTradeSigs = Trades.Select(t => t.GetDuplicateSignature()).ToHashSet();
-            var existingDivSigs = Dividends.Select(d => d.GetDuplicateSignature()).ToHashSet();
-            var existingIntSigs = InterestIncomes.Select(i => i.GetDuplicateSignature()).ToHashSet();
-            var existingCorpActionSigs = CorporateActions.Select(c => c.GetDuplicateSignature()).ToHashSet();
-            var existingOptionSigs = OptionTrades.Select(o => o.GetDuplicateSignature()).ToHashSet();
-            var existingFutureSigs = FutureContractTrades.Select(f => f.GetDuplicateSignature()).ToHashSet();
-            var existingCashSigs = CashSettlements.Select(c => c.GetDuplicateSignature()).ToHashSet();
-
-            Trades.AddRange(taxEventLists.Trades.Where(t => !existingTradeSigs.Contains(t.GetDuplicateSignature())));
-            Dividends.AddRange(taxEventLists.Dividends.Where(d => !existingDivSigs.Contains(d.GetDuplicateSignature())));
-            InterestIncomes.AddRange(taxEventLists.InterestIncomes.Where(i => !existingIntSigs.Contains(i.GetDuplicateSignature())));
-            CorporateActions.AddRange(taxEventLists.CorporateActions.Where(c => !existingCorpActionSigs.Contains(c.GetDuplicateSignature())));
-            OptionTrades.AddRange(taxEventLists.OptionTrades.Where(o => !existingOptionSigs.Contains(o.GetDuplicateSignature())));
-            FutureContractTrades.AddRange(taxEventLists.FutureContractTrades.Where(f => !existingFutureSigs.Contains(f.GetDuplicateSignature())));
-            CashSettlements.AddRange(taxEventLists.CashSettlements.Where(c => !existingCashSigs.Contains(c.GetDuplicateSignature())));
+            Trades.AddRange(NotIn(Trades, taxEventLists.Trades));
+            Dividends.AddRange(NotIn(Dividends, taxEventLists.Dividends));
+            InterestIncomes.AddRange(NotIn(InterestIncomes, taxEventLists.InterestIncomes));
+            CorporateActions.AddRange(NotIn(CorporateActions, taxEventLists.CorporateActions));
+            OptionTrades.AddRange(NotIn(OptionTrades, taxEventLists.OptionTrades));
+            FutureContractTrades.AddRange(NotIn(FutureContractTrades, taxEventLists.FutureContractTrades));
+            CashSettlements.AddRange(NotIn(CashSettlements, taxEventLists.CashSettlements));
         }
         else
         {
@@ -62,24 +54,31 @@ public record TaxEventLists : IDividendLists, ITradeAndCorporateActionList
 
     public TaxEventLists GetDuplicates(TaxEventLists other)
     {
-        var existingTradeSigs = Trades.Select(t => t.GetDuplicateSignature()).ToHashSet();
-        var existingDivSigs = Dividends.Select(d => d.GetDuplicateSignature()).ToHashSet();
-        var existingIntSigs = InterestIncomes.Select(i => i.GetDuplicateSignature()).ToHashSet();
-        var existingCorpActionSigs = CorporateActions.Select(c => c.GetDuplicateSignature()).ToHashSet();
-        var existingOptionSigs = OptionTrades.Select(o => o.GetDuplicateSignature()).ToHashSet();
-        var existingFutureSigs = FutureContractTrades.Select(f => f.GetDuplicateSignature()).ToHashSet();
-        var existingCashSigs = CashSettlements.Select(c => c.GetDuplicateSignature()).ToHashSet();
-
         return new TaxEventLists
         {
-            Trades = other.Trades.Where(t => existingTradeSigs.Contains(t.GetDuplicateSignature())).ToList(),
-            Dividends = other.Dividends.Where(d => existingDivSigs.Contains(d.GetDuplicateSignature())).ToList(),
-            InterestIncomes = other.InterestIncomes.Where(i => existingIntSigs.Contains(i.GetDuplicateSignature())).ToList(),
-            CorporateActions = other.CorporateActions.Where(c => existingCorpActionSigs.Contains(c.GetDuplicateSignature())).ToList(),
-            OptionTrades = other.OptionTrades.Where(o => existingOptionSigs.Contains(o.GetDuplicateSignature())).ToList(),
-            FutureContractTrades = other.FutureContractTrades.Where(f => existingFutureSigs.Contains(f.GetDuplicateSignature())).ToList(),
-            CashSettlements = other.CashSettlements.Where(c => existingCashSigs.Contains(c.GetDuplicateSignature())).ToList()
+            Trades = In(Trades, other.Trades),
+            Dividends = In(Dividends, other.Dividends),
+            InterestIncomes = In(InterestIncomes, other.InterestIncomes),
+            CorporateActions = In(CorporateActions, other.CorporateActions),
+            OptionTrades = In(OptionTrades, other.OptionTrades),
+            FutureContractTrades = In(FutureContractTrades, other.FutureContractTrades),
+            CashSettlements = In(CashSettlements, other.CashSettlements)
         };
+    }
+
+    /// <summary>
+    /// The imported events that duplicate an existing one: the same signature, recorded for the same share.
+    /// </summary>
+    private static List<T> In<T>(IEnumerable<T> existing, IEnumerable<T> imported) where T : TaxEvent
+    {
+        ILookup<string, T> existingBySignature = existing.ToLookup(taxEvent => taxEvent.GetDuplicateSignature());
+        return [.. imported.Where(taxEvent => existingBySignature[taxEvent.GetDuplicateSignature()].Any(taxEvent.IsSameShareByRecord))];
+    }
+
+    private static List<T> NotIn<T>(IEnumerable<T> existing, IEnumerable<T> imported) where T : TaxEvent
+    {
+        HashSet<T> duplicates = [.. In(existing, imported)];
+        return [.. imported.Where(taxEvent => !duplicates.Contains(taxEvent))];
     }
 
     public void AddData(IEnumerable<TaxEvent> taxEvents)

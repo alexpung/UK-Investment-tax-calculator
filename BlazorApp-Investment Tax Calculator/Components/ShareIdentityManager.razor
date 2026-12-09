@@ -1,4 +1,4 @@
-@using InvestmentTaxCalculator.Model
+﻿@using InvestmentTaxCalculator.Model
 @using InvestmentTaxCalculator.Services
 @implements IDisposable
 
@@ -35,6 +35,8 @@
             </div>
         </div>
 
+        <UnresolvedShareEntries />
+
         @if (ShareIdentityRegistry.ManualLinks.Count > 0)
         {
             <h6>Manual links</h6>
@@ -42,7 +44,7 @@
                 @foreach (var link in ShareIdentityRegistry.ManualLinks.ToList())
                 {
                     <li class="list-group-item d-flex justify-content-between align-items-center">
-                        <span>@link.Reference &harr; @link.LinkedReference</span>
+                        <span>@DescribeReference(link.Reference) &harr; @DescribeReference(link.LinkedReference)</span>
                         <button class="btn btn-sm btn-outline-danger" @onclick="() => RemoveLink(link)">Remove</button>
                     </li>
                 }
@@ -85,11 +87,11 @@
 
     private record LinkOption(string Value, string Label);
 
-    // One entry per share known to the registry, selectable by the name it is reported under. That name already
-    // carries the disambiguating ISIN when a ticker is recycled by an unrelated company (e.g. "ABC (GB00...)"),
-    // so the two shares can be told apart in the dropdown. The company name is appended for recognition.
+    // One entry per share known to the registry, shown by the name it is reported under (which carries the ISIN
+    // when a ticker is recycled by an unrelated company, e.g. "ABC (GB00...)") and the company name. The link stores
+    // the share's ISIN, or the ticker of a share without one: never the shown name, which changes with the data.
     private IEnumerable<LinkOption> LinkOptions => ShareIdentityRegistry.Identities
-        .Select(identity => new LinkOption(identity.UniqueTicker, identity.FullNames.Count > 0
+        .Select(identity => new LinkOption(ShareIdentityRegistry.GetLinkReference(identity), identity.FullNames.Count > 0
             ? $"{identity.UniqueTicker} — {string.Join("; ", identity.FullNames)}"
             : identity.UniqueTicker))
         .OrderBy(option => option.Label, StringComparer.OrdinalIgnoreCase);
@@ -130,6 +132,12 @@
     private static string WithLastSeen(string reference, DateTime? lastSeen) =>
         lastSeen is null ? reference : $"{reference} (last seen {lastSeen.Value.ToShortDateString()})";
 
+    // A link stores an ISIN or ticker: show the name of the share it currently finds alongside.
+    private string DescribeReference(string reference) =>
+        ShareIdentityRegistry.Resolve(reference) is ShareIdentity identity && identity.UniqueTicker != reference
+            ? $"{identity.UniqueTicker} ({reference})"
+            : reference;
+
     private void AddLink()
     {
         if (string.IsNullOrWhiteSpace(_linkReference1) || string.IsNullOrWhiteSpace(_linkReference2))
@@ -157,7 +165,7 @@
         }
         else
         {
-            ToastService.ShowInformation($"Linked {reference} and {linkedReference} as the same share. Run the calculation again to apply.");
+            ToastService.ShowInformation($"Linked {identity!.UniqueTicker} and {linkedIdentity!.UniqueTicker} as the same share. Run the calculation again to apply.");
         }
         _linkReference1 = string.Empty;
         _linkReference2 = string.Empty;

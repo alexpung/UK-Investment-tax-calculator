@@ -1,4 +1,4 @@
-using InvestmentTaxCalculator.Model;
+﻿using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.TaxEvents;
 
 using NSubstitute;
@@ -174,5 +174,46 @@ public class TaxEventListsTests
         list1.Trades.ShouldContain(t => t.Quantity == 20);
         list1.Trades.Count(t => t.Quantity == 10).ShouldBe(1);
     }
+
+    [Theory]
+    [InlineData("RCY", "", "RCY", "GB00RCYOLD01", true)]            // ISIN filled in after the first import
+    [InlineData("RCY", "GB00RCYOLD01", "RCY", "GB00RCYNEW02", false)] // two funds under one ticker, alike trades
+    [InlineData("DIS", "US2546871060", "DISm", "US2546871060", true)] // one share reported on two exchanges
+    [InlineData("DIS", "", "DISm", "", true)]                         // the same without ISINs
+    [InlineData("FB", "US30303M1027", "META", "US30303M1027", true)]  // renamed, same ISIN
+    [InlineData("ABC", "", "XYZ", "", false)]                         // different tickers, no ISIN
+    public void GetDuplicates_ComparesTheShareAsRecorded(string ticker, string isin, string importedTicker, string importedIsin, bool isDuplicate)
+    {
+        TaxEventLists existing = new() { Trades = [CreateTrade(ticker, isin)] };
+        TaxEventLists imported = new() { Trades = [CreateTrade(importedTicker, importedIsin)] };
+
+        existing.GetDuplicates(imported).Trades.Count.ShouldBe(isDuplicate ? 1 : 0);
+        existing.AddData(imported, skipDuplicates: true);
+        existing.Trades.Count.ShouldBe(isDuplicate ? 1 : 2);
+    }
+
+    [Fact]
+    public void GetDuplicates_KeepsAlikeOptionTradesOnDifferentUnderlyings()
+    {
+        // A broker puts the underlying's ISIN on an option row, so alike contracts on different underlyings differ by ISIN.
+        OptionTrade CreateOption(string isin) => new()
+        {
+            AssetName = "OPT", Isin = isin, Underlying = "U", Date = new DateTime(2023, 1, 1), Quantity = 1, Multiplier = 100,
+            AcquisitionDisposal = InvestmentTaxCalculator.Enumerations.TradeType.ACQUISITION,
+            GrossProceed = new DescribedMoney(100, "GBP", 1), StrikePrice = new WrappedMoney(100, "GBP"),
+            ExpiryDate = new DateTime(2023, 6, 1), PUTCALL = PUTCALL.CALL,
+        };
+        TaxEventLists existing = new() { OptionTrades = [CreateOption("US0000000001")] };
+
+        existing.GetDuplicates(new TaxEventLists { OptionTrades = [CreateOption("US0000000002")] }).OptionTrades.ShouldBeEmpty();
+        existing.GetDuplicates(new TaxEventLists { OptionTrades = [CreateOption("US0000000001")] }).OptionTrades.Count.ShouldBe(1);
+    }
+
+    private static Trade CreateTrade(string ticker, string isin) => new()
+    {
+        AssetName = ticker, Isin = isin, Date = new DateTime(2023, 1, 1), Quantity = 10,
+        AcquisitionDisposal = InvestmentTaxCalculator.Enumerations.TradeType.ACQUISITION,
+        GrossProceed = new DescribedMoney(100, "GBP", 1),
+    };
 }
 

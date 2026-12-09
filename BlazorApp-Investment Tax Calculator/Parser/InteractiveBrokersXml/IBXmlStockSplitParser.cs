@@ -35,6 +35,8 @@ public static class IBXmlStockSplitParser
             Date = XmlParserHelper.ParseDate(element.GetAttribute("dateTime")),
             SplitTo = int.Parse(matchResult.Groups[1].Value),
             SplitFrom = int.Parse(matchResult.Groups[2].Value),
+            // Without it the split is matched by symbol alone, and could reach another share shown under that symbol.
+            Isin = element.GetOptionalAttribute("isin"),
         };
     }
 }

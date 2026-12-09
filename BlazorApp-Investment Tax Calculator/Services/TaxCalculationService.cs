@@ -1,4 +1,4 @@
-using InvestmentTaxCalculator.Enumerations;
+﻿using InvestmentTaxCalculator.Enumerations;
 using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.Interfaces;
 using InvestmentTaxCalculator.Model.UkTaxModel;
@@ -55,6 +55,18 @@ public class TaxCalculationService(
             // Refresh share identities so events added since import (e.g. manual entries and corporate actions
             // entered in the UI) are matched by share identity during the calculation.
             shareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);
+            if (shareIdentityRegistry.UnresolvedEvents.Count > 0)
+            {
+                // Nothing is guessed: an entry without an ISIN under a ticker used by more than one share could
+                // belong to either, and the user chooses which (UnresolvedShareEntries). Earlier results are
+                // dropped with the pools cleared above, so nothing stale is shown meanwhile.
+                dividendCalculationResult.SetResult([]);
+                years.SetYears([]);
+                HasCompletedCalculation = false;
+                LastCalculationFailed = true;
+                toastService.ShowError(GetUnresolvedMessage());
+                return;
+            }
 
             foreach (ITradeCalculator tradeCalculator in tradeCalculators)
             {
@@ -79,6 +91,15 @@ public class TaxCalculationService(
             CurrentTrigger = CalculationTrigger.Manual;
             SafeInvokeOnStateChanged();
         }
+    }
+
+    private string GetUnresolvedMessage()
+    {
+        IReadOnlyList<UnresolvedShareEvent> unresolved = shareIdentityRegistry.UnresolvedEvents;
+        string tickers = string.Join(", ", unresolved.Select(entry => entry.Event.AssetName).Distinct(StringComparer.Ordinal));
+        return $"Calculation not run: {unresolved.Count} {(unresolved.Count == 1 ? "entry has" : "entries have")} no ISIN, " +
+            $"and more than one share was traded as {tickers}. Choose the share for each under \"Entries that need a share\" " +
+            "on the Calculate page, then calculate again.";
     }
 
     private void SafeInvokeOnStateChanged()

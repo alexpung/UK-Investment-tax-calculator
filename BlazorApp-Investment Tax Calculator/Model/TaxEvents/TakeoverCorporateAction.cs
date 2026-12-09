@@ -62,7 +62,7 @@ public record TakeoverCorporateAction : CorporateAction, IChangeSection104
     public override void ChangeSection104(UkSection104 section104)
     {
         // Phase 1: Process the old company (non-surviving ticker)
-        if (section104.MatchesAsset(AssetName))
+        if (section104.MatchesAsset(CanonicalAssetName))
         {
             ProcessOldCompany(section104);
         }

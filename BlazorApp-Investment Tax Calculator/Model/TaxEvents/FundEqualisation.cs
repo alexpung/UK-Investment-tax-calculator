@@ -28,7 +28,7 @@ public record FundEqualisation : CorporateAction, IChangeSection104
     /// </summary>
     public DateTime? ReportingPeriodEndDate { get; init; }
 
-    public override string Reason => $"{AssetName} fund equalisation of {Amount.BaseCurrencyAmount} on {Date:d}" + (string.IsNullOrEmpty(RelatedEventDescription) ? "" : $" ({RelatedEventDescription})");
+    public override string Reason => $"{CanonicalAssetName} fund equalisation of {Amount.BaseCurrencyAmount} on {Date:d}" + (string.IsNullOrEmpty(RelatedEventDescription) ? "" : $" ({RelatedEventDescription})");
 
     public override AssetCategoryType AppliesToAssetCategoryType { get; } = AssetCategoryType.STOCK;
 
@@ -40,7 +40,7 @@ public record FundEqualisation : CorporateAction, IChangeSection104
 
     public override void ChangeSection104(UkSection104 section104)
     {
-        if (!section104.MatchesAsset(AssetName)) return;
+        if (!section104.MatchesAsset(CanonicalAssetName)) return;
         string explanation = $"Fund equalisation of {Amount.BaseCurrencyAmount} on {Date:d}";
         if (!string.IsNullOrEmpty(RelatedEventDescription))
         {

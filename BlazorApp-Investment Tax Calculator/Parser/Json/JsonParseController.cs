@@ -1,10 +1,11 @@
-using InvestmentTaxCalculator.Enumerations;
+﻿using InvestmentTaxCalculator.Enumerations;
 using InvestmentTaxCalculator.Model;
 using InvestmentTaxCalculator.Model.TaxEvents;
 using InvestmentTaxCalculator.Services;
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace InvestmentTaxCalculator.Parser.Json;
 
@@ -22,13 +23,47 @@ public class JsonParseController(AssetTypeToLoadSetting assetTypeToLoadSetting, 
         {
             residencyStatusRecord.Ranges = result.ResidencyStatusRanges;
         }
+        RestoreTickersFromShareNames(result);
         if (result.ShareIdentityLinks is { Count: > 0 })
         {
             // Restore user declared share links so they apply when the imported events are registered.
-            shareIdentityRegistry.ImportManualLinks(result.ShareIdentityLinks);
+            shareIdentityRegistry.ImportManualLinks(result.ShareIdentityLinks.Select(link => new ShareIdentityLink(
+                FromShareName(link.Reference)?.Isin ?? link.Reference,
+                FromShareName(link.LinkedReference)?.Isin ?? link.LinkedReference)));
         }
         resultFiltered = assetTypeToLoadSetting.FilterTaxEvent(result);
         return resultFiltered;
+    }
+
+    /// <summary>
+    /// Earlier versions saved entries made on the ERI and equalisation pages, and manual links, under the name a share
+    /// is shown under. When two shares were traded under one ticker that name carries the ISIN, e.g. "RCY (GB00RCYOLD01)".
+    /// Such a name is derived from the data and changes with it, so split it back into the ticker and the ISIN.
+    /// </summary>
+    private static void RestoreTickersFromShareNames(ExportImportData data)
+    {
+        IEnumerable<TaxEvent> events = data.Trades.Cast<TaxEvent>()
+            .Concat(data.CorporateActions)
+            .Concat(data.Dividends)
+            .Concat(data.InterestIncomes);
+        foreach (TaxEvent taxEvent in events)
+        {
+            // The ERI page saved the fund's ISIN alongside the name, so an entry's own ISIN may be the same one.
+            if (FromShareName(taxEvent.AssetName) is ShareReference reference &&
+                (string.IsNullOrEmpty(taxEvent.Isin) || string.Equals(taxEvent.Isin, reference.Isin, StringComparison.OrdinalIgnoreCase)))
+            {
+                taxEvent.AssetName = reference.Ticker;
+                taxEvent.Isin = reference.Isin;
+            }
+        }
+    }
+
+    private static readonly Regex ShareNameWithIsin = new(@"^(?<ticker>\S.*) \((?<isin>[A-Z]{2}[A-Z0-9]{9}[0-9])\)$", RegexOptions.Compiled);
+
+    private static ShareReference? FromShareName(string name)
+    {
+        Match match = ShareNameWithIsin.Match(name ?? string.Empty);
+        return match.Success ? new ShareReference(match.Groups["ticker"].Value, match.Groups["isin"].Value) : null;
     }
 
     /// <summary>

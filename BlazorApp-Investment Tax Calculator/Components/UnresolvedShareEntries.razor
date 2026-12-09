@@ -1,0 +1,164 @@
+﻿@using InvestmentTaxCalculator.Enumerations
+@using InvestmentTaxCalculator.Model
+@using InvestmentTaxCalculator.Model.TaxEvents
+@using InvestmentTaxCalculator.Services
+@implements IDisposable
+
+@inject ShareIdentityRegistry ShareIdentityRegistry
+@inject ToastService ToastService
+
+@* Entries without an ISIN under a ticker more than one share was traded as. Nothing is guessed for them: the user
+   chooses the share, and its ISIN is saved to the entry. The calculation does not run while any are listed. *@
+@if (ShareIdentityRegistry.UnresolvedEvents.Count > 0)
+{
+    <div class="card border-warning mt-3" id="unresolved-share-entries">
+        <div class="card-header">
+            <h5 class="mb-0">Entries that need a share</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                These entries have no ISIN, and more than one share was traded under their ticker (e.g. a ticker an
+                exchange gave to another company, or a share whose ISIN changed). Choose the share each entry belongs
+                to; its ISIN is saved to the entry. The share offered first is the one traded under that ticker at
+                the entry's date. If two of the shares are really the same share, link them on the Share Identities
+                page instead.
+            </p>
+            @foreach (IGrouping<string, UnresolvedShareEvent> group in ShareIdentityRegistry.UnresolvedEvents.GroupBy(entry => entry.Event.AssetName))
+            {
+                List<ShareOption> groupOptions = [.. group.SelectMany(entry => entry.Candidates).Distinct().Select(ToOption)];
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mb-2">
+                    <h6 class="mb-0 me-2">@group.Key</h6>
+                    <label class="form-label mb-0" for="@($"set-all-{group.Key}")">Set all @group.Key entries to</label>
+                    <RadzenDropDown id="@($"set-all-{group.Key}")" TValue="ShareIdentity" Data="@groupOptions" TextProperty="Label" ValueProperty="Share"
+                                    Placeholder="Choose share" Change="@(value => SetAll(group, value as ShareIdentity))" Style="min-width: 20rem" />
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Entry</th>
+                                <th>Share</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (UnresolvedShareEvent entry in group)
+                            {
+                                <tr>
+                                    <td class="text-nowrap">@FormatDate(entry.Event.Date)</td>
+                                    <td>
+                                        <div>@Describe(entry.Event)</div>
+                                        @if (!string.IsNullOrWhiteSpace(RecordedDescription(entry.Event)))
+                                        {
+                                            <div class="form-text mt-0">@RecordedDescription(entry.Event)</div>
+                                        }
+                                    </td>
+                                    <td>
+                                        <RadzenDropDown TValue="ShareIdentity" Data="@(entry.Candidates.Select(ToOption).ToList())" TextProperty="Label" ValueProperty="Share"
+                                                        Value="@_choices.GetValueOrDefault(entry.Event)" Placeholder="Choose share"
+                                                        Change="@(value => Choose(entry.Event, value as ShareIdentity))"
+                                                        aria-label="@($"Share for {Describe(entry.Event)} on {FormatDate(entry.Event.Date)}")" Style="min-width: 20rem" />
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <RadzenButton Text="Save choices" ButtonStyle="ButtonStyle.Primary" Disabled="@(_choices.Count == 0)" Click="@Save" />
+        </div>
+    </div>
+}
+
+@code {
+    private record ShareOption(ShareIdentity Share, string Label);
+
+    private readonly Dictionary<TaxEvent, ShareIdentity> _choices = new(ReferenceEqualityComparer.Instance);
+
+    protected override void OnInitialized()
+    {
+        ShareIdentityRegistry.OnChange += HandleRegistryChanged;
+        RefreshChoices();
+    }
+
+    public void Dispose()
+    {
+        ShareIdentityRegistry.OnChange -= HandleRegistryChanged;
+    }
+
+    private void HandleRegistryChanged() => _ = InvokeAsync(() =>
+    {
+        RefreshChoices();
+        StateHasChanged();
+    });
+
+    // Keep the choices of entries still listed, drop the rest, and offer the suggested share for new entries.
+    private void RefreshChoices()
+    {
+        Dictionary<TaxEvent, UnresolvedShareEvent> listed = ShareIdentityRegistry.UnresolvedEvents.ToDictionary<UnresolvedShareEvent, TaxEvent>(entry => entry.Event, ReferenceEqualityComparer.Instance);
+        foreach (TaxEvent taxEvent in _choices.Keys.ToList())
+        {
+            if (!listed.TryGetValue(taxEvent, out UnresolvedShareEvent? entry) || !entry.Candidates.Contains(_choices[taxEvent])) _choices.Remove(taxEvent);
+        }
+        foreach (UnresolvedShareEvent entry in listed.Values.Where(entry => !_choices.ContainsKey(entry.Event)))
+        {
+            if (ShareIdentityRegistry.SuggestShare(entry) is ShareIdentity suggestion) _choices[entry.Event] = suggestion;
+        }
+    }
+
+    private void Choose(TaxEvent taxEvent, ShareIdentity? share)
+    {
+        if (share is null) _choices.Remove(taxEvent);
+        else _choices[taxEvent] = share;
+    }
+
+    private void SetAll(IEnumerable<UnresolvedShareEvent> entries, ShareIdentity? share)
+    {
+        if (share is null) return;
+        foreach (UnresolvedShareEvent entry in entries.Where(entry => entry.Candidates.Contains(share)))
+        {
+            _choices[entry.Event] = share;
+        }
+    }
+
+    private void Save()
+    {
+        int count = _choices.Count;
+        int remaining = ShareIdentityRegistry.UnresolvedEvents.Count - count;
+        ShareIdentityRegistry.ChooseShares(_choices.Select(choice => (choice.Key, choice.Value)).ToList());
+        _choices.Clear();
+        RefreshChoices();
+        ToastService.ShowInformation(remaining > 0
+            ? $"Saved the share of {count} {(count == 1 ? "entry" : "entries")}. {remaining} still need a share."
+            : $"Saved the share of {count} {(count == 1 ? "entry" : "entries")}. Calculate again to include them.");
+    }
+
+    private static ShareOption ToOption(ShareIdentity share)
+    {
+        IEnumerable<string> latestName = share.FullNames.OrderByDescending(name => share.GetFullNameLastSeen(name) ?? DateTime.MinValue).Take(1);
+        string details = string.Join(", ", latestName.Concat(share.Isins));
+        return new ShareOption(share, string.IsNullOrEmpty(details) ? share.UniqueTicker : $"{share.UniqueTicker} — {details}");
+    }
+
+    private static string FormatDate(DateTime date) => date.TimeOfDay == TimeSpan.Zero ? date.ToString("d") : date.ToString("g");
+
+    private static string Describe(TaxEvent taxEvent) => taxEvent switch
+    {
+        Trade trade => $"{(trade.AcquisitionDisposal == TradeType.ACQUISITION ? "Buy" : "Sell")} {trade.Quantity:0.####} for {trade.GrossProceed.BaseCurrencyAmount}",
+        Dividend dividend => $"{dividend.DividendType.GetDescription()} of {dividend.Proceed.BaseCurrencyAmount}",
+        InterestIncome interest => $"{interest.InterestType.GetDescription()} of {interest.Amount.BaseCurrencyAmount}",
+        CorporateAction corporateAction => corporateAction.Reason,
+        _ => taxEvent.ToSummaryString()
+    };
+
+    // What the broker or the user recorded with the entry, e.g. the company name or a note, to tell alike entries apart.
+    private static string RecordedDescription(TaxEvent taxEvent) => taxEvent switch
+    {
+        // Some brokers (e.g. Interactive Investor) put it on the amount instead; the trade form labels it "Gross proceed".
+        Trade trade when !string.IsNullOrWhiteSpace(trade.Description) => trade.Description.Split('\n')[0].Trim(),
+        Trade trade when trade.GrossProceed.Description != "Gross proceed" => trade.GrossProceed.Description,
+        Dividend dividend => dividend.Proceed.Description,
+        InterestIncome interest => interest.Amount.Description,
+        _ => string.Empty
+    };
+}
