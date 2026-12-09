@@ -1,4 +1,4 @@
-@using InvestmentTaxCalculator.Model
+﻿@using InvestmentTaxCalculator.Model
 @using InvestmentTaxCalculator.Model.TaxEvents
 @using InvestmentTaxCalculator.Model.UkTaxModel
 @using InvestmentTaxCalculator.Model.Interfaces
@@ -9,6 +9,7 @@
 @inject TaxEventLists TaxEventLists
 @inject ToastService ToastService
 @inject CurrencyService CurrencyService
+@inject ShareIdentityRegistry ShareIdentityRegistry
 
 <div class="card">
     <div class="card-header">
@@ -44,7 +45,7 @@
                         <div class="form-control form-control-readonly">@Quantity.ToString("N4")</div>
                     </div>
 
-                    string isin = GetIsinForTicker(SelectedTicker, PeriodEndDate.Value);
+                    string isin = GetShareReference(SelectedTicker, PeriodEndDate.Value).Isin;
                     string regionCode = isin.Length < 2 ? isin : isin[..2];
                     CountryCode detectedRegion = isin.Length < 2 ? CountryCode.UnknownRegion : CountryCode.GetRegionByTwoDigitCode(regionCode);
                     @if (!string.IsNullOrEmpty(isin))
@@ -138,25 +139,15 @@
         return Task.CompletedTask;
     }
 
-    // A share can carry more than one ISIN over time (a Newco insertion or re-issue), and the ISIN determines the
-    // region the income is taxed in. Take the most recent one in force at the end of the reporting period rather
-    // than whichever event happens to come first in the list, which is an arbitrary order.
-    private string GetIsinForTicker(string ticker, DateTime asOfDate)
+    // The entry is saved under the ticker and ISIN the fund was recorded with at the distribution date, not under
+    // the pool's name: that name is derived from the data (e.g. "VWRL" for "VWRLl" + "VWRLm", or "RCY (GB00...)" when
+    // a ticker was recycled) and changes with it. The ISIN also decides the region the income is taxed in.
+    private ShareReference GetShareReference(string poolName, DateTime periodEndDate)
     {
-        List<TaxEvent> datedIsinEvents = [.. TaxEventLists.Trades.Cast<TaxEvent>()
-            .Concat(TaxEventLists.Dividends)
-            .Where(taxEvent => taxEvent.IsSameAsset(ticker) && !string.IsNullOrEmpty(taxEvent.Isin))];
-
-        string? isinAtPeriodEnd = datedIsinEvents
-            .Where(taxEvent => taxEvent.Date <= asOfDate)
-            .OrderByDescending(taxEvent => taxEvent.Date)
-            .Select(taxEvent => taxEvent.Isin)
-            .FirstOrDefault();
-        // Nothing on or before the period end (e.g. an ERI period preceding the first recorded event): fall back
-        // to the earliest ISIN known for the share.
-        return isinAtPeriodEnd
-            ?? datedIsinEvents.OrderBy(taxEvent => taxEvent.Date).Select(taxEvent => taxEvent.Isin).FirstOrDefault()
-            ?? string.Empty;
+        ShareIdentity? share = ShareIdentityRegistry.ResolveByTicker(poolName);
+        return share is null
+            ? new ShareReference(poolName, string.Empty)
+            : ShareIdentityRegistry.GetReferenceAt(share, periodEndDate.AddMonths(6));
     }
 
     private async Task OnSubmit()
@@ -167,7 +158,7 @@
             return;
         }
 
-        string isin = GetIsinForTicker(SelectedTicker, PeriodEndDate.Value);
+        (string ticker, string isin) = GetShareReference(SelectedTicker, PeriodEndDate.Value);
         CountryCode region = CountryCode.GetRegionByIsin(isin);
 
         DateTime distributionDate = PeriodEndDate.Value.AddMonths(6);
@@ -175,7 +166,7 @@
 
         var eri = new ExcessReportableIncome
         {
-            AssetName = SelectedTicker,
+            AssetName = ticker,
             Date = distributionDate,
             ReportingPeriodEndDate = PeriodEndDate.Value,
             IncomeType = SelectedIncomeType,
@@ -190,7 +181,7 @@
         {
             TaxEventLists.Dividends.Add(new Dividend
             {
-                AssetName = SelectedTicker,
+                AssetName = ticker,
                 Date = distributionDate,
                 DividendType = DividendType.EXCESS_REPORTABLE_INCOME,
                 Proceed = new DescribedMoney(totalAmountLocal, Currency, FxRate, $"Excess Reportable Income (Dividend) from {SelectedTicker}"),
@@ -202,7 +193,7 @@
         {
             TaxEventLists.InterestIncomes.Add(new InterestIncome
             {
-                AssetName = SelectedTicker,
+                AssetName = ticker,
                 Date = distributionDate,
                 InterestType = InterestType.EXCESSREPORTABLEINCOME,
                 Amount = new DescribedMoney(totalAmountLocal, Currency, FxRate, $"Excess Reportable Income (Interest) from {SelectedTicker}"),

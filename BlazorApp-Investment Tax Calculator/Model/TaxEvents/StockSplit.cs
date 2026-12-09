@@ -59,7 +59,7 @@ public record StockSplit : CorporateAction, IChangeSection104
 
     public override void ChangeSection104(UkSection104 section104)
     {
-        if (!section104.MatchesAsset(AssetName)) return;
+        if (!section104.MatchesAsset(CanonicalAssetName)) return;
 
         // Ensure per-run state is reset before processing.
         CashDisposal = null;

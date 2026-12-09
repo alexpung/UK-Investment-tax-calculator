@@ -1,4 +1,4 @@
-using InvestmentTaxCalculator.Model.Interfaces;
+﻿using InvestmentTaxCalculator.Model.Interfaces;
 using InvestmentTaxCalculator.Model.TaxEvents;
 using InvestmentTaxCalculator.Services;
 
@@ -44,7 +44,7 @@ public class GroupedTradeContainer<T>(IEnumerable<T> tradeList, IEnumerable<Corp
         // Add corporate actions to each relevant ticker list
         foreach (var action in corporateActionList)
         {
-            foreach (var ticker in action.CompanyTickersInProcessingOrder.Select(ticker => GetCanonicalTicker(ticker, shareIdentityRegistry)).Distinct(StringComparer.Ordinal))
+            foreach (var ticker in GetGroupNames(action, shareIdentityRegistry))
             {
                 if (mutableDict.TryGetValue(ticker, out var existingList))
                 {
@@ -90,9 +90,7 @@ public class GroupedTradeContainer<T>(IEnumerable<T> tradeList, IEnumerable<Corp
             // to the same name (a manual link between the old and new company, or exchange suffix variations).
             // Without this the action would make that name depend on itself, which reads as a circular dependency
             // and aborts the whole calculation.
-            IReadOnlyList<string> tickers = [.. action.CompanyTickersInProcessingOrder
-                .Select(ticker => GetCanonicalTicker(ticker, shareIdentityRegistry))
-                .Distinct(StringComparer.Ordinal)];
+            IReadOnlyList<string> tickers = GetGroupNames(action, shareIdentityRegistry);
             for (int i = 0; i < tickers.Count - 1; i++)
             {
                 string dependency = tickers[i];
@@ -131,6 +129,16 @@ public class GroupedTradeContainer<T>(IEnumerable<T> tradeList, IEnumerable<Corp
 
     private static string GetCanonicalTicker(string ticker, ShareIdentityRegistry? shareIdentityRegistry) =>
         shareIdentityRegistry?.GetCanonicalTicker(ticker) ?? ticker;
+
+    /// <summary>
+    /// The groups a corporate action belongs to, in processing order. The action's own share is the one its own
+    /// ticker and ISIN resolved to (so an action recorded with one fund's ISIN reaches that fund even when another
+    /// fund shares the ticker); the other companies it names (e.g. the acquirer) are found by ticker.
+    /// </summary>
+    private static IReadOnlyList<string> GetGroupNames(CorporateAction action, ShareIdentityRegistry? shareIdentityRegistry) =>
+        [.. action.CompanyTickersInProcessingOrder
+            .Select(ticker => ticker == action.AssetName ? action.CanonicalAssetName : GetCanonicalTicker(ticker, shareIdentityRegistry))
+            .Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     /// return all ImmutableLists of trades sorted by date

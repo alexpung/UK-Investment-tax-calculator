@@ -1,4 +1,4 @@
-@using System.Collections.Immutable
+﻿@using System.Collections.Immutable
 @using InvestmentTaxCalculator.Enumerations
 @using InvestmentTaxCalculator.Model
 @using InvestmentTaxCalculator.Model.TaxEvents
@@ -7,6 +7,7 @@
 @inject TaxEventLists TaxEventLists
 @inject CurrencyService CurrencyService
 @inject ToastService ToastService
+@inject ShareIdentityRegistry ShareIdentityRegistry
 
 <div class="card manual-entry-form">
     <div class="card-header">
@@ -16,9 +17,22 @@
         <ManualEntryCommonFields Date="@_date"
                                  DateChanged="@((DateTime value) => _date = value)"
                                  AssetName="@_assetName"
-                                 AssetNameChanged="@((string value) => _assetName = value)"
+                                 AssetNameChanged="@OnAssetNameChanged"
                                  AllowManualAssetNameInput="true"
                                  AssetCategoryFilter="@_assetCategoryFilter" />
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-4">
+                <label class="form-label" for="stockTradeIsin">ISIN (optional)</label>
+                <RadzenTextBox id="stockTradeIsin" @bind-Value="@_isin" Placeholder="e.g. GB00B03MLX29" class="w-100" />
+            </div>
+            <div class="col-md-8 d-flex align-items-end">
+                <div class="form-text">
+                    Choosing a share from the list fills in the ticker and ISIN it was traded with at the trade date. Both can be changed.
+                    Without an ISIN, the trade belongs to the share traded under its ticker; if more than one was, you are asked which when calculating.
+                </div>
+            </div>
+        </div>
 
         <div class="row g-3 mt-1">
             <div class="col-md-4">
@@ -82,6 +96,7 @@
 
     private DateTime _date = DateTime.Today;
     private string _assetName = string.Empty;
+    private string _isin = string.Empty;
     private TradeType _tradeType = TradeType.ACQUISITION;
     private decimal _quantity = 1m;
     private decimal _grossProceedAmount;
@@ -155,6 +170,7 @@
         var trade = new Trade
         {
             AssetName = _assetName.Trim(),
+            Isin = _isin.Trim(),
             Date = _date,
             Quantity = _quantity,
             AcquisitionDisposal = _tradeType,
@@ -190,6 +206,7 @@
 
         _date = trade.Date;
         _assetName = trade.AssetName;
+        _isin = trade.Isin;
         _tradeType = trade.AcquisitionDisposal;
         _quantity = trade.Quantity;
         _grossProceedAmount = trade.GrossProceed.Amount.Amount;
@@ -207,6 +224,18 @@
         _taxFxRate = tax?.FxRate ?? 1m;
 
         _description = trade.Description;
+    }
+
+    // Choosing a share by the name it is shown under (e.g. "VWRL" for "VWRLl" + "VWRLm", or "RCY (GB00...)" for one of
+    // two shares traded as "RCY") fills in a ticker and ISIN it was traded with instead, as the shown name is derived
+    // from the data and changes with it. Anything else typed is kept as it is, and the ISIN is left alone.
+    private void OnAssetNameChanged(string value)
+    {
+        _assetName = value;
+        if (ShareIdentityRegistry.ResolveByTicker(value) is ShareIdentity share && share.UniqueTicker == value)
+        {
+            (_assetName, _isin) = ShareIdentityRegistry.GetReferenceAt(share, _date);
+        }
     }
 
     private bool ValidateInputs()
@@ -253,6 +282,7 @@
     private void ResetForm()
     {
         _assetName = string.Empty;
+        _isin = string.Empty;
         _quantity = 1m;
         _grossProceedAmount = 0m;
         _grossProceedFxRate = 1m;

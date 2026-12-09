@@ -1,4 +1,4 @@
-@using InvestmentTaxCalculator.Model
+﻿@using InvestmentTaxCalculator.Model
 @using InvestmentTaxCalculator.Model.TaxEvents
 @using InvestmentTaxCalculator.Model.UkTaxModel
 @using InvestmentTaxCalculator.Model.Interfaces
@@ -212,9 +212,12 @@
                 : selectedEvent.Date.AddMonths(-6);
         }
 
+        // Saved under the ticker and ISIN recorded on the income event it reduces, not under the pool's name, which
+        // is derived from the data and changes with it.
         var equalisation = new FundEqualisation
         {
-            AssetName = SelectedTicker,
+            AssetName = selectedEvent.AssetName,
+            Isin = selectedEvent.Isin,
             Date = selectedEvent.Date,
             Amount = desMoney,
             RelatedEventDescription = desMoney.Description,
