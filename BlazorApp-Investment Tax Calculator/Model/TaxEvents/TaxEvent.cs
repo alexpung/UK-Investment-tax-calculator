@@ -79,8 +79,9 @@ public abstract record TaxEvent : IAssetDatedEvent
 
     public virtual string GetDuplicateSignature()
     {
-        // Sign the event as it was recorded, so importing its file again still finds it as a duplicate.
-        if (IsIsinChosenByUser) return $"{AssetName}|{Date.Ticks}|";
+        // Without a recorded ISIN, sign by the recorded ticker: the share can change when the user chooses or links it,
+        // and importing the file again must still find the event as a duplicate.
+        if (IsIsinChosenByUser || string.IsNullOrEmpty(Isin)) return $"{AssetName}|{Date.Ticks}|";
         return $"{CanonicalAssetName}|{Date.Ticks}|{Isin}";
     }
 

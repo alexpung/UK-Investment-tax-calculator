@@ -164,6 +164,13 @@ public class UnresolvedShareTest
         TaxEventLists importedAgain = new() { Trades = [CreateTrade("RCY", "", "2023-06-01", 100, 1500m, TradeType.DISPOSAL)] };
         _registry.RegisterEvents(_lists.AllEvents.Concat(importedAgain.AllEvents));
         _lists.GetDuplicates(importedAgain).Trades.Count.ShouldBe(1);
+
+        // Also once the shares are linked and reported under a later ticker.
+        _lists.Trades.Add(CreateTrade("NEWT", NewIsin, "2024-01-01", 1, 1m));
+        _registry.LinkShares(OldIsin, NewIsin);
+        _registry.RegisterEvents(_lists.AllEvents.Concat(importedAgain.AllEvents));
+        sale.CanonicalAssetName.ShouldBe("NEWT");
+        _lists.GetDuplicates(importedAgain).Trades.Count.ShouldBe(1);
     }
 
     private static Trade CreateTrade(string ticker, string isin, string date, decimal quantity, decimal amount,
