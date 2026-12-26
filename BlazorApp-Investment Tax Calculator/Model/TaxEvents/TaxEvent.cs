@@ -14,6 +14,11 @@ public abstract record TaxEvent : IAssetDatedEvent
     public string Isin { get; set; } = string.Empty;
 
     /// <summary>
+    /// True when the source had no ISIN and the user chose <see cref="Isin"/> because several shares used the ticker.
+    /// </summary>
+    public bool IsIsinChosenByUser { get; set; }
+
+    /// <summary>
     /// The share identity resolved for <see cref="AssetName"/> by the ShareIdentityRegistry, holding every known
     /// ticker variation and ISIN of the share. Null until the event is registered or when the asset is not a share.
     /// </summary>
@@ -63,8 +68,19 @@ public abstract record TaxEvent : IAssetDatedEvent
 
     public override int GetHashCode() => HashCode.Combine(EqualityContract, Id, AssetName, Date, Isin);
 
+    /// <summary>
+    /// Set the ISIN of the share the user says this event belongs to.
+    /// </summary>
+    public void ChooseIsin(string isin)
+    {
+        Isin = isin;
+        IsIsinChosenByUser = true;
+    }
+
     public virtual string GetDuplicateSignature()
     {
+        // Sign the event as it was recorded, so importing its file again still finds it as a duplicate.
+        if (IsIsinChosenByUser) return $"{AssetName}|{Date.Ticks}|";
         return $"{CanonicalAssetName}|{Date.Ticks}|{Isin}";
     }
 
