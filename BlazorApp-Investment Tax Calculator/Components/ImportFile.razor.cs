@@ -68,6 +68,8 @@ public partial class ImportFile : IDisposable
         }
         finally
         {
+            // Forget the shares of files that were registered for the duplicate check but not imported.
+            ShareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);
             FileImportState.CompleteProcessing();
         }
     }

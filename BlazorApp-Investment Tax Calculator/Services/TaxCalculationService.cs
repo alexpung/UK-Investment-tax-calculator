@@ -55,6 +55,17 @@ public class TaxCalculationService(
             // Refresh share identities so events added since import (e.g. manual entries and corporate actions
             // entered in the UI) are matched by share identity during the calculation.
             shareIdentityRegistry.RegisterEvents(taxEventLists.AllEvents);
+            if (shareIdentityRegistry.UnresolvedEvents.Count > 0)
+            {
+                dividendCalculationResult.SetResult([]);
+                years.SetYears([]);
+                HasCompletedCalculation = false;
+                LastCalculationFailed = true;
+                string tickers = string.Join(", ", shareIdentityRegistry.UnresolvedEvents.Select(entry => entry.Event.AssetName).Distinct());
+                toastService.ShowError($"Not calculated: more than one share was traded as {tickers}, and some entries have no ISIN " +
+                    "to tell which one they belong to. Choose their share on the Calculate page, then calculate again.");
+                return;
+            }
 
             foreach (ITradeCalculator tradeCalculator in tradeCalculators)
             {

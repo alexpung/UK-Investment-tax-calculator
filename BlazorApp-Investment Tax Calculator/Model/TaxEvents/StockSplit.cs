@@ -50,7 +50,7 @@ public record StockSplit : CorporateAction, IChangeSection104
         DateOnly earlierTradeDate = DateOnly.FromDateTime(earlierTrade.Date);
         DateOnly laterTradeDate = DateOnly.FromDateTime(laterTrade.Date);
 
-        if (!IsSameAsset(trade1.AssetName) || !IsSameAsset(trade2.AssetName)) return matchAdjustment;
+        if (trade1.AssetName != CanonicalAssetName || trade2.AssetName != CanonicalAssetName) return matchAdjustment;
         if (!(earlierTradeDate < splitDate && splitDate <= laterTradeDate)) return matchAdjustment;
         matchAdjustment.MatchAdjustmentFactor *= (decimal)SplitTo / SplitFrom;
         matchAdjustment.CorporateActions.Add(this);

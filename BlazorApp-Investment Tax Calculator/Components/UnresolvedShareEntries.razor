@@ -1,0 +1,79 @@
+@using InvestmentTaxCalculator.Model
+@using InvestmentTaxCalculator.Model.TaxEvents
+@using InvestmentTaxCalculator.Services
+@implements IDisposable
+
+@inject ShareIdentityRegistry ShareIdentityRegistry
+@inject TaxEventLists TaxEventLists
+
+@if (ShareIdentityRegistry.UnresolvedEvents.Count > 0)
+{
+    <div class="card border-warning mt-3" id="unresolved-share-entries">
+        <div class="card-header">
+            <h5 class="mb-0">Entries that need a share</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                These entries have no ISIN, and more than one share was traded under their ticker. Choose the share each
+                one belongs to before calculating. If the ISINs are the old and new ISIN of the same share, link them
+                under Share identities on the <a href="corporate-actions">corporate actions</a> page instead.
+            </p>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr><th>Date</th><th>Entry</th><th>Share</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (UnresolvedShareEvent entry in ShareIdentityRegistry.UnresolvedEvents.OrderBy(entry => entry.Event.Date))
+                        {
+                            <tr @key="entry.Event.Id">
+                                <td>@entry.Event.Date.ToShortDateString()</td>
+                                <td>@entry.Event.ToSummaryString()</td>
+                                <td>
+                                    <select class="form-select" aria-label="@($"Share for {entry.Event.ToSummaryString()}")"
+                                            value="@_chosenIsins.GetValueOrDefault(entry.Event.Id, string.Empty)"
+                                            @onchange="args => _chosenIsins[entry.Event.Id] = args.Value?.ToString() ?? string.Empty">
+                                        <option value="">Choose a share</option>
+                                        @foreach (string isin in entry.CandidateIsins)
+                                        {
+                                            <option value="@isin">@GetLabel(isin)</option>
+                                        }
+                                    </select>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <RadzenButton Text="Save choices" ButtonStyle="ButtonStyle.Primary" Click="Save" />
+        </div>
+    </div>
+}
+
+@code {
+    // Chosen ISIN by event id. Not the ShareIdentity objects, which are replaced whenever shares are registered again.
+    private readonly Dictionary<int, string> _chosenIsins = [];
+
+    protected override void OnInitialized() => ShareIdentityRegistry.OnChange += HandleRegistryChanged;
+
+    public void Dispose() => ShareIdentityRegistry.OnChange -= HandleRegistryChanged;
+
+    private void HandleRegistryChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string GetLabel(string isin)
+    {
+        ShareIdentity? identity = ShareIdentityRegistry.Resolve(isin);
+        string label = string.Join(" - ", (identity?.FullNames ?? []).Prepend(isin));
+        return identity?.GetIsinLastSeen(isin) is DateTime lastSeen ? $"{label} (last seen {lastSeen.ToShortDateString()})" : label;
+    }
+
+    private void Save()
+    {
+        foreach (UnresolvedShareEvent entry in ShareIdentityRegistry.UnresolvedEvents)
+        {
+            string isin = _chosenIsins.GetValueOrDefault(entry.Event.Id, string.Empty);
+            if (entry.CandidateIsins.Contains(isin)) entry.Event.ChooseIsin(isin);
+        }
+        ShareIdentityRegistry.RegisterEvents(TaxEventLists.AllEvents);
+    }
+}
