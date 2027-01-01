@@ -28,7 +28,7 @@
     <PackageReference Include="PublishSPAforGitHubPages.Build" Version="3.0.3" />
     <PackageReference Include="Radzen.Blazor" Version="13.10.0" />
     <!-- Only used by PDFsharp, which asks for 8.0.1. That version has known vulnerabilities. -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
