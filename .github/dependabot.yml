@@ -4,3 +4,7 @@ updates:
   directory: "/"
   schedule:
     interval: weekly
+  ignore:
+  # PDFsharp and MigraDoc changed from the MIT licence to AGPL/commercial in 6.5.0
+  - dependency-name: "PDFsharp*"
+    versions: [">= 6.5.0"]

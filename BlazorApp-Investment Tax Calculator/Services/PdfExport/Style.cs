@@ -100,7 +100,6 @@ public static class Style
     public static double GetContentWidth(Section section)
     {
         PageSetup pageSetup = section.PageSetup;
-        double pageWidth = pageSetup.Orientation == Orientation.Landscape ? pageSetup.PageHeight.Point : pageSetup.PageWidth.Point;
-        return pageWidth - pageSetup.LeftMargin.Point - pageSetup.RightMargin.Point;
+        return pageSetup.PageWidth.Point - pageSetup.LeftMargin.Point - pageSetup.RightMargin.Point;
     }
 }

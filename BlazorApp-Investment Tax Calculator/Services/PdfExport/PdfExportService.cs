@@ -155,6 +155,10 @@ public class PdfExportService
     private PageSetup SetPageSetup(Document document)
     {
         PageSetup pageSetup = document.DefaultPageSetup.Clone();
+        // Width and height are those of the page as printed, so a landscape page is wider than it is tall
+        PageSetup.GetPageSize(PageFormat.A4, out Unit shortSide, out Unit longSide);
+        pageSetup.PageWidth = longSide;
+        pageSetup.PageHeight = shortSide;
         pageSetup.Orientation = Orientation.Landscape;
         pageSetup.BottomMargin = Unit.FromInch(1);
         pageSetup.TopMargin = Unit.FromInch(1);
