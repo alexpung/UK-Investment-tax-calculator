@@ -1,0 +1,103 @@
+@using InvestmentTaxCalculator.Model
+@using InvestmentTaxCalculator.Model.Interfaces
+@typeparam TItem where TItem : notnull
+
+@inject ITaxYear _taxYear
+
+@* Filter popup for a date column: pick a tax year, or any date range. Use as the FilterTemplate of the column. *@
+<form class="date-column-filter" @onsubmit="ApplyAsync">
+    <span class="rz-grid-filter-label">Filter</span>
+
+    <label for="@($"{_id}-year")">Tax year</label>
+    <RadzenDropDown TValue="int?" Name="@($"{_id}-year")" Data="@_taxYearOptions" TextProperty="@nameof(TaxYearOption.Label)" ValueProperty="@nameof(TaxYearOption.Year)"
+                    Value="@_range.GetExactTaxYear(_taxYear)" Change="@OnTaxYearChanged" AllowClear="true" Placeholder="Select a tax year"
+                    EmptyAriaLabel="Tax year" @onclick:preventDefault="true" class="w-100" />
+
+    <span class="date-column-filter-or">or a date range</span>
+
+    <label for="@($"{_id}-from")">From</label>
+    <RadzenDatePicker TValue="DateTime?" Name="@($"{_id}-from")" Value="@_range.From" Change="@(date => _range = _range with { From = date })"
+                      DateFormat="d" AllowClear="true" class="w-100" InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "From date" })" />
+
+    <label for="@($"{_id}-to")">To (inclusive)</label>
+    <RadzenDatePicker TValue="DateTime?" Name="@($"{_id}-to")" Value="@_range.To" Change="@(date => _range = _range with { To = date })"
+                      DateFormat="d" AllowClear="true" class="w-100" InputAttributes="@(new Dictionary<string, object> { ["aria-label"] = "To date" })" />
+
+    @if (_range.IsReversed)
+    {
+        <span class="text-danger" role="alert">"From" must not be after "To".</span>
+    }
+
+    <div class="rz-grid-filter-buttons">
+        <RadzenButton ButtonStyle="ButtonStyle.Base" class="rz-clear-filter" Click="@ClearAsync" Text="Clear" />
+        <RadzenButton ButtonStyle="ButtonStyle.Primary" class="rz-apply-filter" ButtonType="ButtonType.Submit" Text="Apply" Disabled="@_range.IsReversed" />
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public RadzenDataGridColumn<TItem> Column { get; set; } = default!;
+    /// <summary>Reads the date shown in the column. Decides which tax years are offered.</summary>
+    [Parameter, EditorRequired] public Func<TItem, DateTime> DateOf { get; set; } = default!;
+
+    private sealed record TaxYearOption(int Year, string Label);
+
+    private readonly string _id = $"date-filter-{Guid.NewGuid():N}";
+    private DateRange _range;
+    private List<TaxYearOption> _taxYearOptions = [];
+    private IEnumerable<TItem>? _optionsSource;
+
+    protected override void OnInitialized()
+    {
+        // The popup content can be recreated while a filter is active: show that filter again.
+        DateTime? first = ToDateTime(Column.GetFilterValue());
+        DateTime? second = ToDateTime(Column.GetSecondFilterValue());
+        _range = Column.GetFilterOperator() == FilterOperator.LessThanOrEquals
+            ? new DateRange(null, first)
+            : new DateRange(first, second);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_optionsSource, Column.Grid.Data)) return;
+        _optionsSource = Column.Grid.Data;
+        _taxYearOptions = [.. (_optionsSource ?? [])
+            .Select(item => _taxYear.ToTaxYear(DateOf(item)))
+            .Distinct()
+            .OrderDescending()
+            .Select(year => new TaxYearOption(year, TaxYearFormatting.ToLabel(year)))];
+    }
+
+    private void OnTaxYearChanged(object? value) =>
+        _range = value is int year ? DateRange.ForTaxYear(year, _taxYear) : default;
+
+    private async Task ApplyAsync()
+    {
+        if (_range.IsReversed) return;
+        if (_range == default)
+        {
+            await ClearAsync();
+            return;
+        }
+
+        // Radzen ignores the second filter when the first has no value, so a lone "To" goes first.
+        Column.SetLogicalFilterOperator(LogicalFilterOperator.And);
+        Column.SetFilterOperator(_range.From is null ? FilterOperator.LessThanOrEquals : FilterOperator.GreaterThanOrEquals);
+        Column.SetFilterValue(_range.From?.Date ?? _range.EndOfTo);
+        Column.SetSecondFilterOperator(FilterOperator.LessThanOrEquals);
+        Column.SetFilterValue(_range.From is null ? null : _range.EndOfTo, false);
+        await Column.Grid.ApplyFilter(Column, true);
+    }
+
+    private async Task ClearAsync()
+    {
+        _range = default;
+        await Column.Grid.ClearFilter(Column, true);
+    }
+
+    private static DateTime? ToDateTime(object? value) => value switch
+    {
+        DateTime dateTime => dateTime.Date,
+        DateOnly date => date.ToDateTime(TimeOnly.MinValue),
+        _ => null
+    };
+}

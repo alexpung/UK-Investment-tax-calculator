@@ -136,7 +136,7 @@ else
                         @foreach (TaxYearCgtReport report in cgtReports)
                         {
                             <tr data-tax-year="@report.TaxYear">
-                                <th scope="row">@YearLabel(report.TaxYear)</th>
+                                <th scope="row">@TaxYearFormatting.ToLabel(report.TaxYear)</th>
                                 <td data-label="Net gain" class="text-end num @SignClass(report.NetCapitalGain)">@report.NetCapitalGain</td>
                                 <td data-label="Annual exempt amount" class="text-end num">@report.CapitalGainAllowance</td>
                                 <td data-label="Losses b/f used" class="text-end num">@report.CgtAllowanceBroughtForwardAndUsed</td>
@@ -376,11 +376,9 @@ else
     private string SelectedYearsLabel => yearOptions.SelectedOptions.Count switch
     {
         0 => "No tax year selected",
-        1 => $"Tax year {YearLabel(yearOptions.SelectedOptions[0])}",
-        int n => $"{n} tax years combined: {YearLabel(yearOptions.SelectedOptions.Min())} to {YearLabel(yearOptions.SelectedOptions.Max())}"
+        1 => $"Tax year {TaxYearFormatting.ToLabel(yearOptions.SelectedOptions[0])}",
+        int n => $"{n} tax years combined: {TaxYearFormatting.ToLabel(yearOptions.SelectedOptions.Min())} to {TaxYearFormatting.ToLabel(yearOptions.SelectedOptions.Max())}"
     };
-
-    private static string YearLabel(int taxYear) => $"{taxYear}/{(taxYear + 1) % 100:D2}";
 
     private static string SignClass(WrappedMoney money) => money.Amount < 0 ? "text-danger" : string.Empty;
 

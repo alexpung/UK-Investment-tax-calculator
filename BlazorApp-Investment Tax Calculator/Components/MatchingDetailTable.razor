@@ -33,7 +33,11 @@
                             AllowColumnResize="true" CellRender="@(args => MobileCardGrid.LabelCell(args))"
                             class="w-100 mobile-cards">
                 <Columns>
-                    <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.Date)" Title="Disposal Date" />
+                    <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.Date)" Title="Disposal Date">
+                        <FilterTemplate Context="column">
+                            <DateColumnFilter TItem="TradeMatch" Column="@column" DateOf="@(x => x.Date.ToDateTime(TimeOnly.MinValue))" />
+                        </FilterTemplate>
+                    </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.AssetTypeDescription)" Title="Asset Type" Sortable="false" FilterMode="FilterMode.CheckBoxList" />
                     <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.AssetName)" Title="Asset Name" FilterMode="FilterMode.CheckBoxList" />
                     <RadzenDataGridColumn TItem="TradeMatch" Property="@nameof(TradeMatch.TradeMatchTypeDescription)" Title="Match Type" Sortable="false" FilterMode="FilterMode.CheckBoxList" />

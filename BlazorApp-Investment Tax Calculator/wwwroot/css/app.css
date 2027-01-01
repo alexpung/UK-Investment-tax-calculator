@@ -1503,3 +1503,27 @@ h1, h2, h3, h4, h5, h6 {
         display: none;
     }
 }
+
+/* Filter popup of date columns (DateColumnFilter.razor) */
+.date-column-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    width: 260px;
+    padding: 1rem;
+}
+
+.date-column-filter label {
+    margin: 0.25rem 0 0;
+    font-size: 0.875rem;
+}
+
+.date-column-filter-or {
+    margin-top: 0.5rem;
+    color: var(--wf-muted);
+    font-size: 0.875rem;
+}
+
+.date-column-filter .rz-grid-filter-buttons {
+    padding: 0.75rem 0 0;
+}
