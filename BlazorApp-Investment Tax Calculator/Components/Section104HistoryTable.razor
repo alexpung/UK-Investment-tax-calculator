@@ -26,7 +26,11 @@
                 <Columns>
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.AssetName)" Title="Asset Name" FilterMode="FilterMode.CheckBoxList" />
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.TradeId)" Title="Trade ID" />
-                    <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.Date)" Title="Date" FormatString="{0:d}" />
+                    <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.Date)" Title="Date" FormatString="{0:d}">
+                        <FilterTemplate Context="column">
+                            <DateColumnFilter TItem="Section104HistoryViewModel" Column="@column" DateOf="@(x => x.Date)" />
+                        </FilterTemplate>
+                    </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.OldQuantity)" FormatString="@QuantityFormatting.GridFormatString" Title="Old Quantity" />
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.QuantityChange)" FormatString="@QuantityFormatting.GridFormatString" Title="Quantity Change" />
                     <RadzenDataGridColumn TItem="Section104HistoryViewModel" Property="@nameof(Section104HistoryViewModel.NewQuantity)" FormatString="@QuantityFormatting.GridFormatString" Title="New Quantity" />

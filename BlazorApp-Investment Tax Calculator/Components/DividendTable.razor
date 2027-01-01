@@ -24,7 +24,11 @@
                             AllowColumnResize="true" CellRender="@(args => MobileCardGrid.LabelCell(args))"
                             class="w-100 mobile-cards">
                 <Columns>
-                    <RadzenDataGridColumn TItem="DividendViewModel" Property="@nameof(DividendViewModel.Date)" Title="Date" FormatString="{0:d}" />
+                    <RadzenDataGridColumn TItem="DividendViewModel" Property="@nameof(DividendViewModel.Date)" Title="Date" FormatString="{0:d}">
+                        <FilterTemplate Context="column">
+                            <DateColumnFilter TItem="DividendViewModel" Column="@column" DateOf="@(x => x.Date)" />
+                        </FilterTemplate>
+                    </RadzenDataGridColumn>
                     <RadzenDataGridColumn TItem="DividendViewModel" Property="@nameof(DividendViewModel.DividendType)" Title="Dividend/Withholding Tax" FilterMode="FilterMode.CheckBoxList" />
                     <RadzenDataGridColumn TItem="DividendViewModel" Property="@nameof(DividendViewModel.AssetName)" Title="Asset Name" FilterMode="FilterMode.CheckBoxList" />
                     <RadzenDataGridColumn TItem="DividendViewModel" Property="@nameof(DividendViewModel.CompanyLocaton)" Title="Company Location" FilterMode="FilterMode.CheckBoxList" />

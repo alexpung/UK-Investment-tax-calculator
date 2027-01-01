@@ -12,8 +12,7 @@ public class TradeTaxCalculationViewModel(ITradeTaxCalculation TradeTaxCalculati
     /// Tax year the trade counts in, e.g. "2024/25". A trade made during temporary non-residence counts in the year of return,
     /// so this can differ from the tax year of <see cref="Date"/>. Empty if no tax year converter is given.
     /// </summary>
-    public string TaxYear { get; } = taxYear is null ? string.Empty : FormatTaxYear(taxYear.ToTaxYear(TradeTaxCalculation.TaxableDate));
-    private static string FormatTaxYear(int year) => $"{year}/{(year + 1) % 100:D2}";
+    public string TaxYear { get; } = taxYear is null ? string.Empty : TaxYearFormatting.ToLabel(taxYear.ToTaxYear(TradeTaxCalculation.TaxableDate));
     public int TradeId { get; } = TradeTaxCalculation.Id;
     public string AssetType { get; } = TradeTaxCalculation.AssetCategoryType.GetDescription();
     public DateTime Date { get; } = TradeTaxCalculation.Date;

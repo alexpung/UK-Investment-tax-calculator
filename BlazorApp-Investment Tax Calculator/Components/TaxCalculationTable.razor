@@ -28,7 +28,11 @@
                             class="w-100 mobile-cards">
                             <Columns>
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.TradeId)" Title="Trade ID" Width="100px" />
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Date)" Title="Date" FormatString="{0:d}" Width="120px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Date)" Title="Date" FormatString="{0:d}" Width="120px">
+                                    <FilterTemplate Context="column">
+                                        <DateColumnFilter TItem="TradeTaxCalculationViewModel" Column="@column" DateOf="@(x => x.Date)" />
+                                    </FilterTemplate>
+                                </RadzenDataGridColumn>
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.TaxYear)" Title="Tax Year" Width="110px" FilterMode="FilterMode.CheckBoxList" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.AssetType)" Title="Asset Type" Width="120px" FilterMode="FilterMode.CheckBoxList" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.AssetName)" Title="Asset Name" Width="150px" FilterMode="FilterMode.CheckBoxList" />
@@ -54,7 +58,11 @@
                                         AllowColumnResize="true" CellRender="@(args => MobileCardGrid.LabelCell(args))"
                             class="w-100 mobile-cards">
                             <Columns>
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Date)" Title="Date" FormatString="{0:d}" Width="120px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Date)" Title="Date" FormatString="{0:d}" Width="120px">
+                                    <FilterTemplate Context="column">
+                                        <DateColumnFilter TItem="TradeTaxCalculationViewModel" Column="@column" DateOf="@(x => x.Date)" />
+                                    </FilterTemplate>
+                                </RadzenDataGridColumn>
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.AssetName)" Title="Asset Name" Width="150px" FilterMode="FilterMode.CheckBoxList" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Qty)" FormatString="@QuantityFormatting.GridFormatString" Title="Total Quantity Disposed" Width="150px" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.SameDayMatchQty)" FormatString="@QuantityFormatting.GridFormatString" Title="Same Day" Width="120px" />
@@ -75,7 +83,11 @@
                                         AllowColumnResize="true" CellRender="@(args => MobileCardGrid.LabelCell(args))"
                             class="w-100 mobile-cards">
                             <Columns>
-                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Date)" Title="Date" FormatString="{0:d}" Width="120px" />
+                                <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Date)" Title="Date" FormatString="{0:d}" Width="120px">
+                                    <FilterTemplate Context="column">
+                                        <DateColumnFilter TItem="TradeTaxCalculationViewModel" Column="@column" DateOf="@(x => x.Date)" />
+                                    </FilterTemplate>
+                                </RadzenDataGridColumn>
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.AssetName)" Title="Asset Name" Width="150px" FilterMode="FilterMode.CheckBoxList" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.Qty)" FormatString="@QuantityFormatting.GridFormatString" Title="Quantity" Width="100px" />
                                 <RadzenDataGridColumn TItem="TradeTaxCalculationViewModel" Property="@nameof(TradeTaxCalculationViewModel.TotalProceed)" Title="Total Proceeds" Width="150px" FormatString="{0:N2}" />
