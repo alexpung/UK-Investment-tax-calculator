@@ -22,6 +22,12 @@ public class ExportTaxEventServiceTest
     };
 
     [Fact]
+    public void GetFileName_ContainsExportDateAndTime()
+    {
+        ExportTaxEventService.GetFileName(new DateTime(2027, 1, 2, 14, 5, 9)).ShouldBe("data 2027-01-02 14-05-09.json");
+    }
+
+    [Fact]
     public void ExportedFile_RoundTripsTaxEventsAndResidencyStatus()
     {
         TaxEventLists taxEventLists = new();
