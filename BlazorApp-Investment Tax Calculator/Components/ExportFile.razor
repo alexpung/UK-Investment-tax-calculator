@@ -35,6 +35,7 @@
             <p class="mb-2">
                 The <strong>Export data for future import</strong> button generates a .json file containing all your imported data,
                 manually added trades, ERI/equalisation payments, other manual corporate action adjustments and your residency status setting.
+                The file name includes the date and time of the export, so you can tell which file is the latest.
             </p>
             <p class="mb-0">
                 Importing this file instead of broker statements in the future will be much faster and preserve all your manual adjustments.
@@ -88,6 +89,6 @@
         string contents = exportTaxEventService.SerialiseTaxEvents();
         byte[] file = System.Text.Encoding.UTF8.GetBytes(contents);
         using var streamRef = new DotNetStreamReference(new MemoryStream(file));
-        await _downloadFileJsScript!.InvokeVoidAsync("BlazorDownloadFile", "data.json", streamRef);
+        await _downloadFileJsScript!.InvokeVoidAsync("BlazorDownloadFile", ExportTaxEventService.GetFileName(DateTime.Now), streamRef);
     }
 }
